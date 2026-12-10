@@ -1,20 +1,20 @@
 import { useNavigate } from "react-router-dom";
+import { playAnimationSequence, toggleClass } from "../../utils/animations";
 import "./home.css";
+
+const SELECTORS_TO_ANIMATE = [".ripple-circles"];
+const ANIMATION_DURATION = 1000;
 
 function Home() {
   const navigate = useNavigate();
 
   function handlePlayButtonClick() {
-    const rippleCircles = document.querySelector(".ripple-circles");
-    if (rippleCircles) {
-      rippleCircles.classList.add("visible");
-      setTimeout(() => {
-        rippleCircles.classList.remove("visible");
-      }, 1000);
-    }
+    playAnimationSequence(SELECTORS_TO_ANIMATE, (selector) => {
+      toggleClass(selector, "visible", "");
+    });
     setTimeout(() => {
       navigate("/library", { state: { fromHome: true } });
-    }, 1000);
+    }, ANIMATION_DURATION);
   }
 
   return (

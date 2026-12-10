@@ -15,6 +15,7 @@ import {
 const ACHIEVEMENT_INCREMENTAL_SYNC_TTL_MS = 1000 * 60 * 60 * 6;
 const AUTH_REFRESH_ENDPOINT = 'http://localhost:4500/auth/refresh';
 const AUTH_REFRESH_BUFFER_MS = 1000 * 60;
+const MAX_TIMEOUT_DELAY_MS = 2_147_483_647;
 const ACCESS_TOKEN_STORAGE_KEY = 'token';
 const REFRESH_TOKEN_STORAGE_KEY = 'refreshToken';
 
@@ -79,9 +80,15 @@ function scheduleTokenRefresh(token: string | null | undefined) {
   }
 
   const delayMs = Math.max(expiryMs - Date.now() - AUTH_REFRESH_BUFFER_MS, 0);
+  const scheduledDelayMs = Math.min(delayMs, MAX_TIMEOUT_DELAY_MS);
   refreshTimerId = setTimeout(() => {
+    if (delayMs > MAX_TIMEOUT_DELAY_MS) {
+      scheduleTokenRefresh(token);
+      return;
+    }
+
     void useAuthStore.getState().refreshSession();
-  }, delayMs);
+  }, scheduledDelayMs);
 }
 
 function installAuthRefreshInterceptor() {
@@ -337,8 +344,6 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
 
     set({ isRecalculatingAchievements: true });
-
-    console.log('Recalculating user level from achievements...');
 
     try {
       let currentUser: User = initialUser;

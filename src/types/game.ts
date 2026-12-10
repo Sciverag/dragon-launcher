@@ -26,6 +26,7 @@ export type game_detail = {
     trailer: string;
     trailerPoster?: string;
     achievements?: {
+        // eslint-disable-next-line @typescript-eslint/no-empty-object-type
         higlighted: {},
         total: number
     };

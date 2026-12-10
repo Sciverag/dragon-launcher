@@ -13,6 +13,22 @@ interface RegisterCredentials {
   password: string;
 }
 
+export function buildSteamAuthUrl(
+  token: string,
+  returnPath = '/settings',
+  origin = window.location.origin,
+): string {
+  const normalizedReturnPath = returnPath.startsWith('/')
+    ? returnPath
+    : '/settings';
+  const returnTo = `${origin}${normalizedReturnPath}`;
+  const steamLinkUrl = new URL('http://localhost:4500/auth/steam');
+  steamLinkUrl.searchParams.set('token', token);
+  steamLinkUrl.searchParams.set('returnTo', returnTo);
+
+  return steamLinkUrl.toString();
+}
+
 export const authService = {
 
   async login(credentials: LoginCredentials): Promise<void> {
@@ -30,7 +46,7 @@ export const authService = {
       const { login } = useAuthStore.getState();
       await login(response.data.user, response.data.access_token, response.data.refresh_token);
     } catch (error) {
-      throw new Error(String(error));
+      throw new Error(String(error), { cause: error });
     }
   },
 
@@ -47,7 +63,7 @@ export const authService = {
       const { register } = useAuthStore.getState();
       await register(response.data.user, response.data.access_token, response.data.refresh_token);
     } catch (error) {
-      throw new Error(String(error));
+      throw new Error(String(error), { cause: error });
     }
 
 
@@ -78,15 +94,7 @@ export const authService = {
       throw new Error('Debes iniciar sesion para conectar Steam');
     }
 
-    const normalizedReturnPath = returnPath.startsWith('/')
-      ? returnPath
-      : '/settings';
-    const returnTo = `${window.location.origin}${normalizedReturnPath}`;
-    const steamLinkUrl = new URL('http://localhost:4500/auth/steam');
-    steamLinkUrl.searchParams.set('token', token);
-    steamLinkUrl.searchParams.set('returnTo', returnTo);
-
-    window.location.href = steamLinkUrl.toString();
+    window.location.assign(buildSteamAuthUrl(token, returnPath));
   },
 
   async disconnectSteam(): Promise<void> {

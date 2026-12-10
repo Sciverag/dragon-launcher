@@ -1,7 +1,17 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authService } from "../../services/authService";
+import { navigateWithTransition } from "../../utils/animations";
 import "./login.css";
+
+const LOGIN_SELECTORS = [
+  ".login-ocean-top",
+  ".login-ocean-bottom",
+  ".login-register-button",
+  ".return-button",
+  ".login-card",
+];
+const ANIMATION_DURATION = 1000;
 
 export default function Login() {
   const navigate = useNavigate();
@@ -26,50 +36,9 @@ export default function Login() {
   };
 
   const handleNavigation = (route: string) => {
-    const ocean_top = document.querySelector(".login-ocean-top");
-    const ocean_bottom = document.querySelector(".login-ocean-bottom");
-    const registerButton = document.querySelector(".login-register-button");
-    const returnButton = document.querySelector(".return-button");
-    const loginCard = document.querySelector(".login-card");
-    if (ocean_top) {
-      ocean_top.classList.add("reverse-animation");
-      ocean_top.classList.add("hidden");
-      setTimeout(() => {
-        ocean_top.classList.remove("hidden");
-      }, 1);
-    }
-    if (ocean_bottom) {
-      ocean_bottom.classList.add("reverse-animation");
-      ocean_bottom.classList.add("hidden");
-      setTimeout(() => {
-        ocean_bottom.classList.remove("hidden");
-      }, 1);
-    }
-    if (registerButton) {
-      registerButton.classList.add("reverse-animation");
-      registerButton.classList.add("hidden");
-      setTimeout(() => {
-        registerButton.classList.remove("hidden");
-      }, 1);
-    }
-    if (returnButton) {
-      returnButton.classList.add("reverse-animation");
-      returnButton.classList.add("hidden");
-      setTimeout(() => {
-        returnButton.classList.remove("hidden");
-      }, 1);
-    }
-    if (loginCard) {
-      loginCard.classList.add("reverse-animation");
-      loginCard.classList.add("hidden");
-      setTimeout(() => {
-        loginCard.classList.remove("hidden");
-      }, 1);
-    }
-
-    setTimeout(() => {
+    navigateWithTransition(LOGIN_SELECTORS, () => {
       navigate(route);
-    }, 1000);
+    }, ANIMATION_DURATION);
   };
 
   return (
