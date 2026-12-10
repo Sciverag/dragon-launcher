@@ -368,7 +368,9 @@ export default function Profile() {
     >
       <section className="custom-section">
         <div className="hero-container">
-          <img className="hero" src="" alt="" />
+          {profileData?.hero ? (
+            <img className="hero" src={profileData.hero} alt="" />
+          ) : null}
         </div>
         <div className="avatar-container">
           <img className="avatar" src={profileData?.avatar} alt="" />

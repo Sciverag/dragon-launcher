@@ -25,5 +25,19 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/setupTests.ts',
+    coverage: {
+      reporter: ['text', 'json', 'json-summary', 'html'],
+      exclude: ['**/node_modules/**', '**/src-tauri/**'],
+      include: ['src/**/*.{ts,tsx}'],
+      enabled: true,
+      thresholds: {
+        global: {
+          statements: 80,
+          branches: 80,
+          functions: 80,
+          lines: 80,
+        },
+      }
+    }
   }
 })

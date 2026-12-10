@@ -68,14 +68,13 @@ function Library() {
       return;
     }
 
-    container
-      .querySelectorAll(
-        ".library-header, .library-games, .games-list, .scroll-button, .library-ocean, .game-button, .game-logo, .game-name",
-      )
-      .forEach((element) => {
-        element.classList.remove("reverse-animation");
-        element.classList.remove("hidden");
-      });
+    const elementsToClean = container.querySelectorAll(
+      ".library-header, .library-games, .games-list, .scroll-button, .library-ocean, .game-button, .game-logo, .game-name",
+    );
+
+    elementsToClean.forEach((element) => {
+      element.classList.remove("reverse-animation", "hidden");
+    });
   }, [isLibraryRoute]);
 
   useEffect(() => {
@@ -125,6 +124,7 @@ function Library() {
       cancelled = true;
       setLoading(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setGames, shouldReloadLibrary, currentSteamId]);
 
   return (
