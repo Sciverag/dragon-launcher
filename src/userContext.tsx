@@ -22,6 +22,7 @@ const defaultThemeContextValue: ThemeContextValue = {
   setIcon: () => undefined,
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const ThemeContext = createContext<ThemeContextValue>(
   defaultThemeContextValue,
 );

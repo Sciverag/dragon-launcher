@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import Hls from "hls.js";
 import { useSettingsStore } from "../../stores/settingsStore";
+import { accentRgba as utilAccentRgba, interpolateColor as utilInterpolateColor } from "../../utils/colors";
 import "./VideoPlayer.css";
 
 interface videoPlayerProps {
@@ -35,92 +36,133 @@ export default function VideoPlayer({
   const volumeRef = useRef(globalAudioVolume);
   const haloTransitionRef = useRef<number | null>(null);
 
-  const toRgba = useCallback((hex: string, alpha: number) => {
-    const color = hex.trim();
-
-    if (!color.startsWith("#")) {
-      return `rgba(255, 255, 255, ${alpha})`;
-    }
-
-    const normalizedHex = color.slice(1);
-    const parsedHex =
-      normalizedHex.length === 3
-        ? normalizedHex
-            .split("")
-            .map((value) => value + value)
-            .join("")
-        : normalizedHex;
-
-    if (parsedHex.length !== 6) {
-      return `rgba(255, 255, 255, ${alpha})`;
-    }
-
-    const red = Number.parseInt(parsedHex.slice(0, 2), 16);
-    const green = Number.parseInt(parsedHex.slice(2, 4), 16);
-    const blue = Number.parseInt(parsedHex.slice(4, 6), 16);
-
-    if ([red, green, blue].some(Number.isNaN)) {
-      return `rgba(255, 255, 255, ${alpha})`;
-    }
-
-    return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-  }, []);
-
   const accentRgba = useCallback(
-    (alpha: number) => {
-      const hex = haloAccentColor.trim();
-
-      if (!hex.startsWith("#")) {
-        return `rgba(255, 255, 255, ${alpha})`;
-      }
-
-      return toRgba(hex, alpha);
-    },
-    [haloAccentColor, toRgba],
+    (alpha: number) => utilAccentRgba(alpha, haloAccentColor),
+    [haloAccentColor]
   );
 
   const getProgressFill = useCallback(
     (progress: number) => {
       const clampedProgress = Math.max(0, Math.min(100, progress));
-
       return `linear-gradient(to right, ${accentColor} 0%, ${accentColor} ${clampedProgress}%, rgba(255, 255, 255, 0.18) ${clampedProgress}%, rgba(255, 255, 255, 0.18) 100%)`;
     },
-    [accentColor],
+    [accentColor]
   );
 
-  const interpolateColor = useCallback(
-    (from: string, to: string, factor: number) => {
-      const parseHex = (color: string) => {
-        const normalized = color.trim().replace("#", "");
-        const hex =
-          normalized.length === 3
-            ? normalized
-                .split("")
-                .map((value) => value + value)
-                .join("")
-            : normalized;
+  const extractColorFromPixels = useCallback(
+    (data: Uint8ClampedArray) => {
+      const buckets = new Map<
+        string,
+        { count: number; r: number; g: number; b: number }
+      >();
 
-        if (hex.length !== 6) {
-          return [255, 255, 255] as const;
+      for (let index = 0; index < data.length; index += 16) {
+        const alpha = data[index + 3];
+        if (alpha < 120) continue;
+
+        const red = data[index];
+        const green = data[index + 1];
+        const blue = data[index + 2];
+        const quantizedRed = Math.round(red / 32) * 32;
+        const quantizedGreen = Math.round(green / 32) * 32;
+        const quantizedBlue = Math.round(blue / 32) * 32;
+        const key = `${quantizedRed}-${quantizedGreen}-${quantizedBlue}`;
+        const existingBucket = buckets.get(key);
+
+        if (existingBucket) {
+          existingBucket.count += 1;
+          existingBucket.r += red;
+          existingBucket.g += green;
+          existingBucket.b += blue;
+        } else {
+          buckets.set(key, { count: 1, r: red, g: green, b: blue });
         }
+      }
 
-        return [
-          Number.parseInt(hex.slice(0, 2), 16),
-          Number.parseInt(hex.slice(2, 4), 16),
-          Number.parseInt(hex.slice(4, 6), 16),
-        ] as const;
-      };
+      return buckets;
+    },
+    []
+  );
 
-      const [fromRed, fromGreen, fromBlue] = parseHex(from);
-      const [toRed, toGreen, toBlue] = parseHex(to);
-      const red = Math.round(fromRed + (toRed - fromRed) * factor);
-      const green = Math.round(fromGreen + (toGreen - fromGreen) * factor);
-      const blue = Math.round(fromBlue + (toBlue - fromBlue) * factor);
+  const calculateDominantColor = useCallback(
+    (buckets: Map<string, { count: number; r: number; g: number; b: number }>
+    ) => {
+      const dominantBucket = [...buckets.values()].sort((left, right) => {
+        const leftBrightness = left.r * 0.299 + left.g * 0.587 + left.b * 0.114;
+        const rightBrightness =
+          right.r * 0.299 + right.g * 0.587 + right.b * 0.114;
+        return right.count - left.count || rightBrightness - leftBrightness;
+      })[0];
+
+      const red = Math.round(dominantBucket.r / dominantBucket.count);
+      const green = Math.round(dominantBucket.g / dominantBucket.count);
+      const blue = Math.round(dominantBucket.b / dominantBucket.count);
+
       const toHex = (value: number) => value.toString(16).padStart(2, "0");
-
       return `#${toHex(red)}${toHex(green)}${toHex(blue)}`;
     },
-    [],
+    []
+  );
+
+  const captureVideoFrame = useCallback(
+    (video: HTMLVideoElement, width: number, height: number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+
+      context.drawImage(video, 0, 0, width, height);
+      return context.getImageData(0, 0, width, height);
+    },
+    []
+  );
+
+  const generateBackdropImage = useCallback(
+    (video: HTMLVideoElement, width: number, height: number) => {
+      const backdropCanvas = document.createElement("canvas");
+      backdropCanvas.width = width;
+      backdropCanvas.height = height;
+      const backdropContext = backdropCanvas.getContext("2d");
+      if (!backdropContext) return null;
+
+      backdropContext.filter = "blur(20px) saturate(1.35) brightness(1.2)";
+      backdropContext.drawImage(video, 0, 0, width, height);
+      return backdropCanvas.toDataURL("image/png");
+    },
+    []
+  );
+
+  const animateColorTransition = useCallback(
+    (
+      fromColor: string,
+      toColor: string,
+      onColorChange: (color: string) => void
+    ) => {
+      if (haloTransitionRef.current) {
+        window.clearTimeout(haloTransitionRef.current);
+      }
+
+      const steps = 10;
+      let step = 0;
+
+      const animate = () => {
+        if (step > steps) return;
+        const factor = step / steps;
+        const nextColor = utilInterpolateColor.interpolate(
+          fromColor,
+          toColor,
+          factor
+        );
+        onColorChange(nextColor);
+        step += 1;
+        haloTransitionRef.current = window.setTimeout(animate, 30);
+      };
+
+      animate();
+    },
+    []
   );
 
   const sampleFrameColor = useCallback(() => {
@@ -134,97 +176,68 @@ export default function VideoPlayer({
     if (now - lastColorSampleRef.current < 250) return;
     lastColorSampleRef.current = now;
 
-    const canvas = document.createElement("canvas");
-    const width = 80;
-    const height = 45;
-    canvas.width = width;
-    canvas.height = height;
+    const frameData = captureVideoFrame(video, 80, 45);
+    if (!frameData) return;
 
-    const context = canvas.getContext("2d");
-    if (!context) return;
+    const colorBuckets = extractColorFromPixels(frameData.data);
+    if (colorBuckets.size === 0) return;
 
-    context.drawImage(video, 0, 0, width, height);
-    const { data } = context.getImageData(0, 0, width, height);
-    const buckets = new Map<
-      string,
-      { count: number; r: number; g: number; b: number }
-    >();
-
-    for (let index = 0; index < data.length; index += 16) {
-      const alpha = data[index + 3];
-      if (alpha < 120) continue;
-
-      const red = data[index];
-      const green = data[index + 1];
-      const blue = data[index + 2];
-      const quantizedRed = Math.round(red / 32) * 32;
-      const quantizedGreen = Math.round(green / 32) * 32;
-      const quantizedBlue = Math.round(blue / 32) * 32;
-      const key = `${quantizedRed}-${quantizedGreen}-${quantizedBlue}`;
-      const existingBucket = buckets.get(key);
-
-      if (existingBucket) {
-        existingBucket.count += 1;
-        existingBucket.r += red;
-        existingBucket.g += green;
-        existingBucket.b += blue;
-      } else {
-        buckets.set(key, { count: 1, r: red, g: green, b: blue });
-      }
-    }
-
-    if (buckets.size === 0) return;
-
-    const dominantBucket = [...buckets.values()].sort((left, right) => {
-      const leftBrightness = left.r * 0.299 + left.g * 0.587 + left.b * 0.114;
-      const rightBrightness =
-        right.r * 0.299 + right.g * 0.587 + right.b * 0.114;
-      return right.count - left.count || rightBrightness - leftBrightness;
-    })[0];
-
-    const red = Math.round(dominantBucket.r / dominantBucket.count);
-    const green = Math.round(dominantBucket.g / dominantBucket.count);
-    const blue = Math.round(dominantBucket.b / dominantBucket.count);
-
-    const toHex = (value: number) => value.toString(16).padStart(2, "0");
-    const sampledColor = `#${toHex(red)}${toHex(green)}${toHex(blue)}`;
+    const sampledColor = calculateDominantColor(colorBuckets);
     setFrameAccentColor(sampledColor);
 
-    const backdropCanvas = document.createElement("canvas");
-    backdropCanvas.width = 320;
-    backdropCanvas.height = 180;
-    const backdropContext = backdropCanvas.getContext("2d");
-    if (backdropContext) {
-      backdropContext.filter = "blur(20px) saturate(1.35) brightness(1.2)";
-      backdropContext.drawImage(
-        video,
-        0,
-        0,
-        backdropCanvas.width,
-        backdropCanvas.height,
-      );
-      setHaloBackdropUrl(backdropCanvas.toDataURL("image/png"));
+    const backdropUrl = generateBackdropImage(video, 320, 180);
+    if (backdropUrl) {
+      setHaloBackdropUrl(backdropUrl);
     }
 
-    if (haloTransitionRef.current) {
-      window.clearTimeout(haloTransitionRef.current);
-    }
+    animateColorTransition(haloAccentColor, sampledColor, setHaloAccentColor);
+  }, [
+    captureVideoFrame,
+    extractColorFromPixels,
+    calculateDominantColor,
+    generateBackdropImage,
+    animateColorTransition,
+    haloAccentColor,
+  ]);
 
-    const previousColor = haloAccentColor;
-    const steps = 10;
-    let step = 0;
+  const setupHlsStream = useCallback(
+    (video: HTMLVideoElement, url: string, onPlay: () => void, onPause: () => void) => {
+      const hls = new Hls({ autoStartLoad: true, startLevel: -1 });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {});
+      });
+      video.addEventListener("play", onPlay);
+      video.addEventListener("pause", onPause);
+      video.volume = volumeRef.current;
+      video.muted = globalAudioMuted;
 
-    const animateHaloColor = () => {
-      if (step > steps) return;
-      const factor = step / steps;
-      const nextColor = interpolateColor(previousColor, sampledColor, factor);
-      setHaloAccentColor(nextColor);
-      step += 1;
-      haloTransitionRef.current = window.setTimeout(animateHaloColor, 30);
-    };
+      return () => {
+        hls.destroy();
+        video.removeEventListener("play", onPlay);
+        video.removeEventListener("pause", onPause);
+      };
+    },
+    [globalAudioMuted]
+  );
 
-    animateHaloColor();
-  }, [haloAccentColor, interpolateColor]);
+  const setupNativeStream = useCallback(
+    (video: HTMLVideoElement, url: string, onPlay: () => void, onPause: () => void) => {
+      video.src = url;
+      video.play().catch(() => {});
+      video.addEventListener("play", onPlay);
+      video.addEventListener("pause", onPause);
+      video.volume = volumeRef.current;
+      video.muted = globalAudioMuted;
+
+      return () => {
+        video.removeEventListener("play", onPlay);
+        video.removeEventListener("pause", onPause);
+      };
+    },
+    [globalAudioMuted]
+  );
 
   useEffect(() => {
     accentColorRef.current = accentColor;
@@ -247,50 +260,15 @@ export default function VideoPlayer({
     const handlePause = () => setIsPlaying(false);
 
     if (Hls.isSupported()) {
-      const hls = new Hls({
-        autoStartLoad: true,
-        startLevel: -1,
-      });
-      hls.loadSource(videoUrl);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {});
-      });
-      video.addEventListener("play", handlePlay);
-      video.addEventListener("pause", handlePause);
-      video.volume = volumeRef.current;
-      video.muted = globalAudioMuted;
-      return () => {
-        hls.destroy();
-        video.removeEventListener("play", handlePlay);
-        video.removeEventListener("pause", handlePause);
-      };
+      return setupHlsStream(video, videoUrl, handlePlay, handlePause);
     }
 
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = videoUrl;
-      video.play().catch(() => {});
-      video.addEventListener("play", handlePlay);
-      video.addEventListener("pause", handlePause);
-      video.volume = volumeRef.current;
-      video.muted = globalAudioMuted;
-      return () => {
-        video.removeEventListener("play", handlePlay);
-        video.removeEventListener("pause", handlePause);
-      };
+      return setupNativeStream(video, videoUrl, handlePlay, handlePause);
     }
 
-    video.src = videoUrl;
-    video.play().catch(() => {});
-    video.addEventListener("play", handlePlay);
-    video.addEventListener("pause", handlePause);
-    video.volume = volumeRef.current;
-    video.muted = globalAudioMuted;
-    return () => {
-      video.removeEventListener("play", handlePlay);
-      video.removeEventListener("pause", handlePause);
-    };
-  }, [globalAudioMuted, videoUrl]);
+    return setupNativeStream(video, videoUrl, handlePlay, handlePause);
+  }, [globalAudioMuted, videoUrl, setupHlsStream, setupNativeStream]);
 
   const handlePlayPause = useCallback(() => {
     if (videoRef.current) {

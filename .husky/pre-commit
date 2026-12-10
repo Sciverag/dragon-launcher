@@ -1,0 +1,4 @@
+npm run lint
+npm test
+
+cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings

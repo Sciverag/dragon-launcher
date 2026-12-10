@@ -20,10 +20,9 @@ pub fn run() {
     .expect("error while running tauri application");
 }
 
-use serde::Serialize;
 mod steam;
 
-use steam::parser::{self, Game};
+use steam::parser::{Game};
 
 #[tauri::command]
 fn get_steam_library() -> Vec<Game> {

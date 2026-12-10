@@ -8,6 +8,8 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+coverage
+cache/images/*/*
 dist
 dist-ssr
 *.local

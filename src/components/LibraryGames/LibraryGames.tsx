@@ -369,6 +369,7 @@ export default function LibraryGames({
     return () => {
       window.clearTimeout(timeoutId);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLibraryRoute]);
 
   useEffect(() => {
