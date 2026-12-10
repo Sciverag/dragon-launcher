@@ -3,6 +3,15 @@ import "./playing.css";
 import { useContext, useEffect, useState } from "react";
 import { ThemeContext } from "../../userContext";
 import { useLibraryStore } from "../../stores/libraryStore";
+import { navigateWithTransition } from "../../utils/animations";
+
+const PLAYING_SELECTORS = [
+  ".playing-container",
+  ".icon-playing",
+  ".icon-riples",
+  ".return-container",
+];
+const ANIMATION_DURATION = 1000;
 
 export default function Playing() {
   const { icon, logo } = useContext(ThemeContext);
@@ -14,30 +23,13 @@ export default function Playing() {
   const [logoHasError, setLogoHasError] = useState<boolean>(false);
 
   const handleNavigation = () => {
-    const playing_container = document.querySelector(".playing-container");
-    if (playing_container) {
-      playing_container.classList.add("reverse-animation");
-      playing_container.classList.add("hidden");
-      setTimeout(() => {
-        playing_container.classList.remove("hidden");
-      }, 1);
-    }
-    const icon_playing = document.querySelector(".icon-playing");
-    if (icon_playing) {
-      icon_playing.classList.add("reverse-animation");
-    }
-    const icon_riples = document.querySelector(".icon-riples");
-    if (icon_riples) {
-      icon_riples.classList.add("reverse-animation");
-    }
-    const return_container = document.querySelector(".return-container");
-    if (return_container) {
-      return_container.classList.add("reverse-animation");
-    }
-
-    setTimeout(() => {
-      naviagte("/library", { state: { fromPlaying: true, gameId: gameId } });
-    }, 1000);
+    navigateWithTransition(
+      PLAYING_SELECTORS,
+      () => {
+        naviagte("/library", { state: { fromPlaying: true, gameId: gameId } });
+      },
+      ANIMATION_DURATION,
+    );
   };
 
   useEffect(() => {
@@ -45,7 +37,6 @@ export default function Playing() {
       window.location.href = `steam://launch/${gameId}/dialog`;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasInitialized(true);
-      console.log(icon);
     }
   }, [hasInitialized, gameId]);
   return (
