@@ -1,10 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
-import axios from "axios";
 import type { game } from "../types/game";
 import { useAuthStore } from "../stores/authStore";
+import { getSteamSession, loadSteamCredentials } from "./steamCredentialsService";
+
+export class SteamCredentialsRequiredError extends Error {
+    constructor(message = "Configura las claves de Steam en Ajustes para cargar la biblioteca remota.") {
+        super(message);
+        this.name = "SteamCredentialsRequiredError";
+    }
+}
 
 export async function getSteamLocalLibrary() {
-    const localGames = await invoke<game[]>("get_steam_library");
+    const localGames = await invoke<game[]>("get_local_steam_library");
 
     return localGames.map<game>((entry) => ({
         ...entry,
@@ -13,24 +20,35 @@ export async function getSteamLocalLibrary() {
     }));
 }
 
-export async function getSteamLibrary() {
-    const { token } = useAuthStore.getState();
+export async function getSteamLibraryForSteamId(steamId: string) {
+    const { steamApiKey } = await loadSteamCredentials();
 
-    if (!token) {
-        throw new Error("Debes iniciar sesion para obtener la libreria de Steam");
+    if (!steamApiKey) {
+        throw new SteamCredentialsRequiredError();
     }
 
-    const response = await axios.get<game[]>("http://localhost:4500/assets/steam/library", {
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
+    const remoteGames = await invoke<game[]>("get_steam_library", {
+        apiKey: steamApiKey,
+        steamId,
     });
 
-    return response.data.map<game>((entry) => ({
+    return remoteGames.map<game>((entry) => ({
         ...entry,
         platform: "Steam" as const,
         isLocal: false,
     }));
+}
+
+export async function getSteamLibrary() {
+    const { user } = useAuthStore.getState();
+    const localSession = await getSteamSession();
+    const steamId = user?.steamId ?? localSession?.steamId;
+
+    if (!steamId) {
+        throw new Error("Debes vincular una cuenta de Steam para obtener la biblioteca remota");
+    }
+
+    return getSteamLibraryForSteamId(steamId);
 }
 
 export async function mergeLibraries(localGames: game[], remoteGames: game[]) {

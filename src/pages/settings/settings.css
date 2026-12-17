@@ -89,6 +89,8 @@
 }
 
 .settings-group select,
+.settings-group input[type="text"],
+.settings-group input[type="password"],
 .settings-group input[type="range"] {
     width: 100%;
     margin-bottom: 0.5rem;
@@ -104,6 +106,21 @@
 }
 
 .settings-group select:disabled {
+    opacity: 0.55;
+}
+
+.settings-group input[type="text"],
+.settings-group input[type="password"] {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    border-radius: 10px;
+    height: 2.6rem;
+    padding: 0 0.8rem;
+}
+
+.settings-group input[type="text"]:disabled,
+.settings-group input[type="password"]:disabled {
     opacity: 0.55;
 }
 

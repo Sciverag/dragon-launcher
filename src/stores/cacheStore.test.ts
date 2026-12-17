@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+}));
 vi.mock('@tauri-apps/api/path');
 vi.mock('@tauri-apps/plugin-fs');
 vi.mock('@tauri-apps/plugin-http');
@@ -14,6 +17,7 @@ import {
 import * as pathModule from '@tauri-apps/api/path';
 import * as fsModule from '@tauri-apps/plugin-fs';
 import * as httpModule from '@tauri-apps/plugin-http';
+import { invoke } from '@tauri-apps/api/core';
 
 describe('cacheStore - Cache utility functions', () => {
   beforeEach(() => {
@@ -73,7 +77,7 @@ describe('cacheStore - Cache utility functions', () => {
       let callCount = 0;
       const mockExists = vi.fn(async () => {
         callCount++;
-        return callCount < 4; // First 3 exist, 4th doesn't
+        return callCount < 2; // The cover exists, the background does not
       });
       const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
@@ -100,7 +104,7 @@ describe('cacheStore - Cache utility functions', () => {
       await existsInCache(789, 'GOG');
 
       expect(mockJoin).toHaveBeenCalled();
-      expect(mockExists).toHaveBeenCalledTimes(4);
+      expect(mockExists).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -236,6 +240,80 @@ describe('cacheStore - Cache utility functions', () => {
       expect(mockFetch).toHaveBeenCalledWith(mockImageUrl);
       expect(mockWriteFile).toHaveBeenCalled();
       expect(result).toContain('.webp');
+    });
+
+    it('should cache the first valid Steam fallback after a 404', async () => {
+      const mockFetch = vi.fn()
+        .mockResolvedValueOnce({ ok: false, status: 404 })
+        .mockResolvedValueOnce({
+          ok: true,
+          arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(100)),
+        });
+      const mockMkdir = vi.fn().mockResolvedValue(undefined);
+      const mockWriteFile = vi.fn().mockResolvedValue(undefined);
+      const mockExists = vi.fn().mockResolvedValue(false);
+      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
+
+      vi.mocked(httpModule.fetch).mockImplementation(mockFetch);
+      vi.mocked(fsModule.mkdir).mockImplementation(mockMkdir);
+      vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
+      vi.mocked(fsModule.exists).mockImplementation(mockExists);
+      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.join).mockImplementation(mockJoin);
+
+      await getCachedImage(
+        123,
+        'covers',
+        'https://example.com/missing-cover.jpg',
+        'Steam',
+      );
+
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockWriteFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('should use exact Steam Store URLs after generic fallbacks fail', async () => {
+      const storeUrl = 'https://store.example/header.jpg';
+      vi.mocked(invoke).mockResolvedValue({
+        capsule_imagev5: storeUrl,
+      });
+
+      const mockFetch = vi.fn().mockImplementation((url: string) => {
+        if (url === storeUrl) {
+          return Promise.resolve({
+            ok: true,
+            arrayBuffer: vi.fn().mockResolvedValue(new ArrayBuffer(100)),
+          });
+        }
+
+        return Promise.resolve({ ok: false, status: 404 });
+      });
+      const mockMkdir = vi.fn().mockResolvedValue(undefined);
+      const mockWriteFile = vi.fn().mockResolvedValue(undefined);
+      const mockExists = vi.fn().mockResolvedValue(false);
+      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
+
+      vi.mocked(httpModule.fetch).mockImplementation(mockFetch);
+      vi.mocked(fsModule.mkdir).mockImplementation(mockMkdir);
+      vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
+      vi.mocked(fsModule.exists).mockImplementation(mockExists);
+      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.join).mockImplementation(mockJoin);
+
+      await getCachedImage(
+        5166840,
+        'covers',
+        'https://example.com/missing-cover.jpg',
+        'Steam',
+      );
+
+      expect(invoke).toHaveBeenCalledWith('get_steam_game_details', {
+        appId: 5166840,
+      });
+      expect(mockFetch).toHaveBeenCalledWith(storeUrl);
+      expect(mockWriteFile).toHaveBeenCalledTimes(1);
     });
 
     it('should handle different platforms', async () => {

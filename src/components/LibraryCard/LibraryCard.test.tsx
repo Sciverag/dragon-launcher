@@ -337,7 +337,44 @@ describe("LibraryCard", () => {
     });
   });
 
-  it("retries cache loading with fresh assets after a cache failure", async () => {
+  it("loads cached assets when the game has no persisted asset URLs", async () => {
+    const cachedGame = {
+      ...mockGame,
+      cover: undefined,
+      background: undefined,
+      logo: undefined,
+      icon: undefined,
+    };
+
+    render(
+      <ThemeContext.Provider value={mockThemeContext}>
+        <ul>
+          <LibraryCard
+            game={cachedGame}
+            index={0}
+            libraryOrientation="grid"
+            selectedIndex={0}
+            shouldLoadAssets={true}
+            themeSyncTick={0}
+            activeIndex={0}
+            handleGamePageNav={vi.fn()}
+            setHoveredIndex={vi.fn()}
+            setSelectedIndexState={vi.fn()}
+            setSelectedGameId={vi.fn()}
+          />
+        </ul>
+      </ThemeContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(getCachedImage).toHaveBeenCalledTimes(4);
+      expect(mockThemeContext.setBackground).toHaveBeenCalledWith(
+        expect.stringContaining("blob:"),
+      );
+    });
+  });
+
+  it("continues loading optional assets after the cover is unavailable", async () => {
     vi.mocked(existsInCache).mockResolvedValue(false);
     vi.mocked(getGameAssets).mockResolvedValueOnce({
       libraryCapsule: "remote-cover.jpg",
@@ -346,8 +383,8 @@ describe("LibraryCard", () => {
       icon: "remote-icon.png",
     });
     vi.mocked(getCachedImage)
-      .mockRejectedValueOnce(new Error("cache miss"))
-      .mockResolvedValue("/cache/retry.webp");
+      .mockRejectedValueOnce(new Error("cover unavailable"))
+      .mockResolvedValue("/cache/optional.webp");
 
     render(
       <ThemeContext.Provider value={mockThemeContext}>
@@ -371,12 +408,13 @@ describe("LibraryCard", () => {
 
     await waitFor(() => {
       expect(getGameAssets).toHaveBeenCalledWith(1, "Steam");
-      expect(getCachedImage).toHaveBeenCalledTimes(5);
+      expect(getCachedImage).toHaveBeenCalledTimes(4);
     });
   });
 
-  it("reports an error when both cache attempts fail", async () => {
+  it("keeps the card usable when optional assets fail", async () => {
     vi.mocked(getCachedImage).mockRejectedValue(new Error("cache unavailable"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     render(
@@ -400,11 +438,13 @@ describe("LibraryCard", () => {
     );
 
     await waitFor(() => {
-      expect(errorSpy).toHaveBeenCalledWith(
-        "Error loading game assets",
-        expect.objectContaining({ gameId: 1, platform: "Steam" }),
-      );
+      expect(warnSpy).toHaveBeenCalled();
     });
+    expect(errorSpy).not.toHaveBeenCalledWith(
+      "Error loading game assets",
+      expect.anything(),
+    );
+    warnSpy.mockRestore();
     errorSpy.mockRestore();
   });
 

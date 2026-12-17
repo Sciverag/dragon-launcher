@@ -1,5 +1,41 @@
-import axios from "axios";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { SteamPlayerAchievementsResponse } from "../types/game";
+import { useAuthStore } from "../stores/authStore";
+import {
+    getSteamSession,
+    loadSteamCredentials,
+} from "./steamCredentialsService";
+
+export type SteamAssetResponse = {
+    libraryCapsule?: string;
+    header?: string;
+    hero?: string;
+    logo?: string;
+    background?: string;
+    icon?: string;
+};
+
+export type SteamGameDetails = {
+    steam_appid?: string | number;
+    name?: string;
+    detailed_description?: string;
+    developers?: string[];
+    genres?: Array<{ description: string }>;
+    release_date?: {
+        date?: string;
+        coming_soon?: boolean;
+    };
+    movies?: Array<{
+        hls_h264?: string;
+        dash_h264?: string;
+        dash_av1?: string;
+        thumbnail?: string;
+    }>;
+    achievements?: {
+        total?: number;
+    };
+    [key: string]: unknown;
+};
 
 export function hasValidSteamAchievements(achievementsData: unknown): boolean {
     if (!achievementsData || typeof achievementsData !== "object") {
@@ -11,38 +47,95 @@ export function hasValidSteamAchievements(achievementsData: unknown): boolean {
 }
 
 export async function getGameDetails(gameId: string | number) {
-    const res = await axios.get(
-        `/steam-api/api/appdetails?appids=${gameId}`
-    );
+    const parsedGameId = Number(gameId);
 
+    if (!Number.isFinite(parsedGameId)) {
+        throw new Error("Invalid Steam app id");
+    }
 
-    return res.data[gameId].data;
+    return invoke<SteamGameDetails>("get_steam_game_details", {
+        appId: parsedGameId,
+    });
 }
 
 export async function getGameAssets(gameId: string | number, platform: string) {
-    const res = await axios.get(
-        `http://localhost:4500/assets/steam/${gameId}/${platform.toLowerCase()}`
-    )
+    const parsedGameId = Number(gameId);
 
-    return res.data;
+    if (!Number.isFinite(parsedGameId)) {
+        throw new Error("Invalid Steam app id");
+    }
+
+    const { steamGridDbApiKey } = await loadSteamCredentials();
+
+    const assets = await invoke<SteamAssetResponse>("get_steam_assets", {
+        appId: parsedGameId,
+        platform: platform.toLowerCase(),
+        steamgriddbApiKey: steamGridDbApiKey || null,
+    });
+
+    return Object.fromEntries(
+        Object.entries(assets).map(([key, value]) => [
+            key,
+            typeof value === "string" && isLocalAssetPath(value)
+                ? convertFileSrc(value)
+                : value,
+        ]),
+    ) as SteamAssetResponse;
 }
 
-export async function getSteamPlayerAchievements(gameId: string | number, token: string) {
-    const res = await axios.get(
-        `http://localhost:4500/assets/steam/achievements/${gameId}`,
+function isLocalAssetPath(value: string) {
+    return /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith("\\\\");
+}
+
+async function getAchievementsForSteamId(
+    gameId: string | number,
+    steamId: string,
+) {
+    const parsedGameId = Number(gameId);
+    const { steamApiKey } = await loadSteamCredentials();
+
+    if (!Number.isFinite(parsedGameId)) {
+        throw new Error("Invalid Steam app id");
+    }
+
+    if (!steamApiKey) {
+        throw new Error("Configura la clave de Steam Web API en Ajustes para cargar los logros.");
+    }
+
+    return invoke<SteamPlayerAchievementsResponse>(
+        "get_steam_player_achievements",
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            appId: parsedGameId,
+            apiKey: steamApiKey,
+            steamId,
         },
     );
-
-    return res.data as SteamPlayerAchievementsResponse;
 }
 
-export async function getSteamPlayerAchievementsBatch(
+export async function getSteamPlayerAchievements(
+    gameId: string | number
+) {
+    const { user } = useAuthStore.getState();
+    const localSession = await getSteamSession();
+    const steamId = user?.steamId ?? localSession?.steamId;
+
+    if (!steamId) {
+        throw new Error("Debes vincular una cuenta de Steam para cargar los logros.");
+    }
+
+    return getAchievementsForSteamId(gameId, steamId);
+}
+
+export async function getSteamPlayerAchievementsForSteamId(
+    gameId: string | number,
+    steamId: string,
+) {
+    return getAchievementsForSteamId(gameId, steamId);
+}
+
+async function getAchievementsBatchForSteamId(
     gameIds: Array<string | number>,
-    token: string,
+    steamId: string,
 ) {
     const appIds = Array.from(
         new Set(
@@ -56,15 +149,39 @@ export async function getSteamPlayerAchievementsBatch(
         return [] as SteamPlayerAchievementsResponse[];
     }
 
-    const res = await axios.post(
-        "http://localhost:4500/assets/steam/achievements/batch",
-        { appIds },
+    const { steamApiKey } = await loadSteamCredentials();
+
+    if (!steamApiKey) {
+        throw new Error("Configura la clave de Steam Web API en Ajustes para cargar los logros.");
+    }
+
+    return invoke<SteamPlayerAchievementsResponse[]>(
+        "get_steam_player_achievements_batch",
         {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
+            appIds,
+            apiKey: steamApiKey,
+            steamId,
         },
     );
+}
 
-    return res.data as SteamPlayerAchievementsResponse[];
+export async function getSteamPlayerAchievementsBatch(
+    gameIds: Array<string | number>
+) {
+    const { user } = useAuthStore.getState();
+    const localSession = await getSteamSession();
+    const steamId = user?.steamId ?? localSession?.steamId;
+
+    if (!steamId) {
+        throw new Error("Debes vincular una cuenta de Steam para cargar los logros.");
+    }
+
+    return getAchievementsBatchForSteamId(gameIds, steamId);
+}
+
+export async function getSteamPlayerAchievementsBatchForSteamId(
+    gameIds: Array<string | number>,
+    steamId: string,
+) {
+    return getAchievementsBatchForSteamId(gameIds, steamId);
 }

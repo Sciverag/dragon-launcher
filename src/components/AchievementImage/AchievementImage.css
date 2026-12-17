@@ -1,0 +1,11 @@
+.achievement-image-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.achievement-image-placeholder .material-symbols-outlined {
+  font-size: 1.8rem;
+}

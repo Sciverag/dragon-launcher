@@ -2,14 +2,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { authService, buildSteamAuthUrl } from './authService';
 import axios from 'axios';
 import { useAuthStore } from '../stores/authStore';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 vi.mock('axios');
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+  isTauri: vi.fn(() => false),
+}));
 vi.mock('../stores/authStore', () => ({
   useAuthStore: {
     getState: vi.fn(),
   },
 }));
-
 const mockAuthStore = {
   login: vi.fn(),
   register: vi.fn(),
@@ -23,6 +27,10 @@ const mockAuthStore = {
 describe('authService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(isTauri).mockReturnValue(false);
+    mockAuthStore.isLoggedIn = false;
+    mockAuthStore.user = null;
+    mockAuthStore.token = null;
     vi.mocked(useAuthStore.getState).mockReturnValue(
       mockAuthStore as unknown as ReturnType<typeof useAuthStore.getState>
     );
@@ -80,6 +88,16 @@ describe('authService', () => {
       await expect(
         authService.login({ email: 'user@example.com', password: 'password123' })
       ).rejects.toThrow();
+    });
+
+    it('should connect Steam locally without a backend session in Tauri', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      vi.mocked(invoke).mockResolvedValue('76561198000000000');
+
+      await authService.connectSteam();
+
+      expect(invoke).toHaveBeenCalledWith('login_with_steam');
+      expect(axios.post).not.toHaveBeenCalled();
     });
   });
 

@@ -18,6 +18,10 @@ import {
 // Mock dependencies
 vi.mock("axios");
 vi.mock("../../services/gameService", () => ({
+  getGameDetails: vi.fn(async () => {
+    const response = await axios.get("/steam-api/api/appdetails?appids=12345");
+    return response.data["12345"].data;
+  }),
   getGameAssets: vi.fn(),
   getSteamPlayerAchievements: vi.fn(),
   hasValidSteamAchievements: vi.fn(),
@@ -83,6 +87,7 @@ vi.mock("../../stores/authStore", () => ({
   useAuthStore: vi.fn((selector) => {
     const state = {
       token: "test-token",
+      user: { steamId: "76561198000000000" },
       updateUser: vi.fn(),
     };
     return typeof selector === "function" ? selector(state) : state;
@@ -803,7 +808,6 @@ describe("Game Component - uncovered branches", () => {
     await waitFor(() => {
       expect(getSteamPlayerAchievements).toHaveBeenCalledWith(
         "12345",
-        "test-token",
       );
       expect(saveAchievementSnapshot).toHaveBeenCalled();
       expect(calculateTotalXpFromStoredAchievements).toHaveBeenCalled();

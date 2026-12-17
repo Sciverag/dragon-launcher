@@ -1,5 +1,6 @@
 import "./Achievements.css";
 import type { SteamAchievementProgress } from "../../types/game";
+import AchievementImage from "../AchievementImage/AchievementImage";
 import {
   getAchievementQuality,
   normalizeGlobalPercent,
@@ -55,25 +56,19 @@ export default function Achievements({ achievements }: AchievementsProps) {
                     animationDelay: `${index * 0.1}s`,
                   }}
                 >
-                  <img
+                  <AchievementImage
                     className={`achievement-item__icon achievement-item__icon--${quality}${isHiddenLocked ? " achievement-item__icon--hidden" : ""} ${!achievement.achieved ? "achievement-item__icon--locked" : ""}`}
-                    src={(() => {
-                      const resolvedIcon = achievement.achieved
-                        ? achievement.icon
-                        : achievement.iconGray || achievement.icon;
-                      return resolvedIcon?.trim() ? resolvedIcon : undefined;
-                    })()}
+                    icon={achievement.icon}
+                    iconGray={achievement.iconGray}
+                    locked={!achievement.achieved}
                     alt={showRealData ? achievement.name : "Logro oculto"}
                   />
 
-                  <img
+                  <AchievementImage
                     className={`achievement-item__icon__background ${!achievement.achieved ? "achievement-item__icon__background--locked" : ""}`}
-                    src={(() => {
-                      const resolvedIcon = achievement.achieved
-                        ? achievement.icon
-                        : achievement.iconGray || achievement.icon;
-                      return resolvedIcon?.trim() ? resolvedIcon : undefined;
-                    })()}
+                    icon={achievement.icon}
+                    iconGray={achievement.iconGray}
+                    locked={!achievement.achieved}
                     alt={showRealData ? achievement.name : "Logro oculto"}
                   />
 

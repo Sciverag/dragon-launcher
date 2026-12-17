@@ -85,11 +85,15 @@ export default function LibraryCard({
 
   const obtainGameCache = useCallback(
     async (loadDetails: boolean, sources: AssetSources) => {
-      async function loadCover() {
+      async function loadImage(
+        type: string,
+        source: string | undefined,
+        setPath: (path: string) => void,
+      ) {
         const local = await getCachedImage(
           game.id as number,
-          "covers",
-          sources.cover,
+          type,
+          source,
           game.platform,
         );
 
@@ -97,53 +101,51 @@ export default function LibraryCard({
 
         const blob = new Blob([data], { type: "image/webp" });
         const url = URL.createObjectURL(blob);
-        setCoverPath(url);
+        setPath(url);
+      }
+
+      async function loadCover() {
+        try {
+          await loadImage("covers", sources.cover, setCoverPath);
+        } catch (error) {
+          console.warn("Optional game cover is unavailable", {
+            gameId: game.id,
+            error,
+          });
+        }
       }
 
       async function loadBackground() {
-        const local = await getCachedImage(
-          game.id as number,
-          "background",
-          sources.background,
-          game.platform,
-        );
-
-        const data = await readFile(local);
-
-        const blob = new Blob([data], { type: "image/webp" });
-        const url = URL.createObjectURL(blob);
-        setBackgroundPath(url);
+        try {
+          await loadImage("background", sources.background, setBackgroundPath);
+        } catch (error) {
+          console.warn("Optional game background is unavailable", {
+            gameId: game.id,
+            error,
+          });
+        }
       }
 
       async function loadLogo() {
-        const local = await getCachedImage(
-          game.id as number,
-          "logo",
-          sources.logo,
-          game.platform,
-        );
-
-        const data = await readFile(local);
-
-        const blob = new Blob([data], { type: "image/webp" });
-        const url = URL.createObjectURL(blob);
-        setLogoPath(url);
+        try {
+          await loadImage("logo", sources.logo, setLogoPath);
+        } catch (error) {
+          console.warn("Optional game logo is unavailable", {
+            gameId: game.id,
+            error,
+          });
+        }
       }
 
       async function loadIcon() {
-        const local = await getCachedImage(
-          game.id as number,
-          "icon",
-          sources.icon,
-          game.platform,
-        );
-
-        const data = await readFile(local);
-
-        const blob = new Blob([data], { type: "image/webp" });
-        const url = URL.createObjectURL(blob);
-
-        setIconPath(url);
+        try {
+          await loadImage("icon", sources.icon, setIconPath);
+        } catch (error) {
+          console.warn("Optional game icon is unavailable", {
+            gameId: game.id,
+            error,
+          });
+        }
       }
 
       await loadCover();

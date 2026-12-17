@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import Profile from "./profile";
 import { useAuthStore } from "../../stores/authStore";
@@ -629,6 +629,45 @@ describe("Profile Page", () => {
       );
       expect(achievementIcon).toBeInTheDocument();
     });
+  });
+
+  it("keeps latest achievements visible with a placeholder when the icon fails", async () => {
+    (
+      levelingUtils.readAchievementSnapshots as ReturnType<typeof vi.fn>
+    ).mockReturnValue([
+      {
+        appId: "1",
+        achievements: [
+          {
+            ...mockSnapshot.achievements[0],
+            icon: "not-a-valid-image",
+          },
+        ],
+      },
+    ]);
+
+    render(
+      <BrowserRouter>
+        <Profile />
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("img", { name: "First Achievement" }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.error(screen.getByRole("img", { name: "First Achievement" }));
+
+    expect(
+      screen.getByRole("img", {
+        name: "First Achievement (imagen no disponible)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTitle("First Achievement · Test Game"),
+    ).toBeInTheDocument();
   });
 
   it("displays completed games with hero images", async () => {

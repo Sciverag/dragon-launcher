@@ -1,0 +1,401 @@
+use imagesize::size;
+use std::cmp::Ordering;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, Default)]
+pub struct SteamPaths {
+    pub root: PathBuf,
+    pub libraries: Vec<PathBuf>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LocalAssets {
+    pub capsule: Option<PathBuf>,
+    pub header: Option<PathBuf>,
+    pub hero: Option<PathBuf>,
+    pub logo: Option<PathBuf>,
+    pub icon: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum AssetKind {
+    Capsule,
+    Header,
+    Hero,
+    Logo,
+    Icon,
+}
+
+#[derive(Clone, Debug)]
+struct Candidate {
+    path: PathBuf,
+    score: i32,
+}
+
+pub fn discover_steam_paths() -> Option<SteamPaths> {
+    let root = steam_install_path()?;
+    let mut libraries = vec![root.join("steamapps")];
+
+    let libraryfolders = root.join("steamapps").join("libraryfolders.vdf");
+    if let Ok(content) = fs::read_to_string(libraryfolders) {
+        for path in parse_library_paths(&content) {
+            let steamapps = path.join("steamapps");
+            if !libraries.iter().any(|existing| existing == &steamapps) {
+                libraries.push(steamapps);
+            }
+        }
+    }
+
+    Some(SteamPaths { root, libraries })
+}
+
+pub fn resolve_local_assets(paths: &SteamPaths, app_id: u32) -> LocalAssets {
+    let mut assets = LocalAssets::default();
+
+    for (kind, destination) in [
+        (AssetKind::Capsule, &mut assets.capsule),
+        (AssetKind::Header, &mut assets.header),
+        (AssetKind::Hero, &mut assets.hero),
+        (AssetKind::Logo, &mut assets.logo),
+        (AssetKind::Icon, &mut assets.icon),
+    ] {
+        *destination = find_custom_asset(&paths.root, app_id, kind)
+            .or_else(|| find_library_cache_asset(&paths.root, app_id, kind));
+    }
+
+    assets
+}
+
+pub fn copy_asset_to_cache(
+    source: &Path,
+    cache_root: &Path,
+    app_id: u32,
+    kind: &str,
+) -> Result<PathBuf, String> {
+    let destination = cache_root
+        .join("images")
+        .join("Steam")
+        .join(kind)
+        .join(format!("{app_id}.webp"));
+
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "Could not determine Steam asset cache directory".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create Steam asset cache directory: {error}"))?;
+    fs::copy(source, &destination)
+        .map_err(|error| format!("Could not cache Steam asset {}: {error}", source.display()))?;
+
+    Ok(destination)
+}
+
+fn steam_install_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+        use winreg::RegKey;
+
+        for (hive, key_path) in [
+            (
+                HKEY_CURRENT_USER,
+                "Software\\Valve\\Steam",
+            ),
+            (
+                HKEY_LOCAL_MACHINE,
+                "SOFTWARE\\WOW6432Node\\Valve\\Steam",
+            ),
+            (
+                HKEY_LOCAL_MACHINE,
+                "SOFTWARE\\Valve\\Steam",
+            ),
+        ] {
+            let key = RegKey::predef(hive).open_subkey(key_path).ok();
+            if let Some(path) = key
+                .and_then(|key| key.get_value::<String, _>("InstallPath").ok())
+                .map(PathBuf::from)
+                .filter(|path| path.is_dir())
+            {
+                return Some(path);
+            }
+        }
+
+        if let Some(path) = [
+            std::env::var_os("PROGRAMFILES(X86)").map(PathBuf::from),
+            std::env::var_os("PROGRAMFILES").map(PathBuf::from),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|path| path.join("Steam"))
+        .find(|path| path.is_dir())
+        {
+            return Some(path);
+        }
+    }
+
+    None
+}
+
+fn parse_library_paths(content: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with("\"path\"") {
+            continue;
+        }
+
+        let Some(value) = quoted_values(trimmed).nth(1) else {
+            continue;
+        };
+        let path = value.replace("\\\\", "\\");
+        if !path.is_empty() {
+            paths.push(PathBuf::from(path));
+        }
+    }
+
+    paths
+}
+
+fn quoted_values(line: &str) -> impl Iterator<Item = &str> {
+    line.split('"')
+        .enumerate()
+        .filter_map(|(index, value)| (index % 2 == 1).then_some(value))
+}
+
+fn find_custom_asset(root: &Path, app_id: u32, kind: AssetKind) -> Option<PathBuf> {
+    let userdata = root.join("userdata");
+    let entries = fs::read_dir(userdata).ok()?;
+    let mut candidates = Vec::new();
+
+    for entry in entries.flatten() {
+        let grid = entry.path().join("config").join("grid");
+        let names = match kind {
+            AssetKind::Capsule => vec![format!("{app_id}p.png"), format!("{app_id}.png")],
+            AssetKind::Header => vec![format!("{app_id}.png")],
+            AssetKind::Hero => vec![format!("{app_id}_hero.png")],
+            AssetKind::Logo => vec![format!("{app_id}_logo.png")],
+            AssetKind::Icon => vec![format!("{app_id}_emblem.png")],
+        };
+
+        for (priority, name) in names.into_iter().enumerate() {
+            let path = grid.join(name);
+            if path.is_file() && is_supported_image(&path) && size(&path).is_ok() {
+                candidates.push((priority, path));
+            }
+        }
+    }
+
+    candidates.sort_by(|left, right| {
+        left.0
+            .cmp(&right.0)
+            .then_with(|| left.1.cmp(&right.1))
+    });
+    candidates.into_iter().next().map(|(_, path)| path)
+}
+
+fn find_library_cache_asset(root: &Path, app_id: u32, kind: AssetKind) -> Option<PathBuf> {
+    let directory = root
+        .join("appcache")
+        .join("librarycache")
+        .join(app_id.to_string());
+    let entries = fs::read_dir(directory).ok()?;
+    let mut candidates = Vec::new();
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !is_supported_image(&path) {
+            continue;
+        }
+
+        let Some(candidate) = classify_candidate(&path, kind) else {
+            continue;
+        };
+        candidates.push(candidate);
+    }
+
+    candidates.sort_by(compare_candidates);
+    candidates.into_iter().next().map(|candidate| candidate.path)
+}
+
+fn classify_candidate(path: &Path, kind: AssetKind) -> Option<Candidate> {
+    let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+    let dimensions = size(path).ok()?;
+    let width = dimensions.width as f64;
+    let height = dimensions.height as f64;
+    let ratio = width / height;
+
+    let (score, expected_ratio, ratio_tolerance, minimum_dimensions) = match kind {
+        AssetKind::Capsule => {
+            if name.contains("logo") || name.contains("hero") || name.contains("header") {
+                return None;
+            }
+            let score = if name.contains("600x900") {
+                300
+            } else if name.contains("300x450") {
+                290
+            } else if name.contains("capsule") {
+                250
+            } else {
+                100
+            };
+            (score, 2.0 / 3.0, 0.2, (200, 300))
+        }
+        AssetKind::Header => {
+            if name.contains("logo") || name.contains("hero") {
+                return None;
+            }
+            let score = if name.contains("header") {
+                300
+            } else if name.contains("460x215") || name.contains("920x430") {
+                290
+            } else {
+                100
+            };
+            (score, 920.0 / 430.0, 0.3, (400, 180))
+        }
+        AssetKind::Hero => {
+            if name.contains("logo") || name.contains("header") {
+                return None;
+            }
+            let score = if name.contains("hero") {
+                300
+            } else if name.contains("1920x620") || name.contains("3840x1240") {
+                290
+            } else {
+                100
+            };
+            (score, 3840.0 / 1240.0, 0.35, (800, 250))
+        }
+        AssetKind::Logo => {
+            if !name.contains("logo") || !has_alpha_channel(path) {
+                return None;
+            }
+            (300, 1.0, f64::MAX, (1, 1))
+        }
+        AssetKind::Icon => {
+            if !name.contains("icon") && !name.contains("emblem") {
+                return None;
+            }
+            (300, 1.0, f64::MAX, (1, 1))
+        }
+    };
+
+    if !matches_asset_shape(
+        kind,
+        width,
+        height,
+        ratio,
+        expected_ratio,
+        ratio_tolerance,
+        minimum_dimensions,
+    ) {
+        return None;
+    }
+
+    let ratio_score = (100.0 - ((ratio - expected_ratio).abs() * 100.0)).max(0.0) as i32;
+    Some(Candidate {
+        path: path.to_path_buf(),
+        score: score + ratio_score,
+    })
+}
+
+fn matches_asset_shape(
+    kind: AssetKind,
+    width: f64,
+    height: f64,
+    ratio: f64,
+    expected_ratio: f64,
+    ratio_tolerance: f64,
+    minimum_dimensions: (i32, i32),
+) -> bool {
+    width >= f64::from(minimum_dimensions.0)
+        && height >= f64::from(minimum_dimensions.1)
+        && (kind == AssetKind::Logo
+            || kind == AssetKind::Icon
+            || (ratio - expected_ratio).abs() <= ratio_tolerance)
+}
+
+fn compare_candidates(left: &Candidate, right: &Candidate) -> Ordering {
+    right
+        .score
+        .cmp(&left.score)
+        .then_with(|| left.path.cmp(&right.path))
+}
+
+fn is_supported_image(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.to_ascii_lowercase())
+            .as_deref(),
+        Some("jpg" | "jpeg" | "png" | "webp")
+    )
+}
+
+fn has_alpha_channel(path: &Path) -> bool {
+    let is_png = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| extension.eq_ignore_ascii_case("png"))
+        .unwrap_or(false);
+
+    if !is_png {
+        return false;
+    }
+
+    let Ok(bytes) = fs::read(path) else {
+        return false;
+    };
+
+    bytes.len() > 25
+        && bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        && matches!(bytes[25], 4 | 6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{classify_candidate, matches_asset_shape, parse_library_paths, AssetKind};
+    use std::path::Path;
+
+    #[test]
+    fn parses_steam_library_paths() {
+        let paths = parse_library_paths(
+            "\"libraryfolders\"\n{\n  \"0\"\n  {\n    \"path\" \"C:\\\\\\\\Games\\\\SteamLibrary\"\n  }\n}",
+        );
+
+        assert_eq!(paths[0], Path::new(r"C:\Games\SteamLibrary"));
+    }
+
+    #[test]
+    fn rejects_non_logo_candidates_without_alpha() {
+        let path = Path::new("library_600x900.jpg");
+        assert!(classify_candidate(path, AssetKind::Logo).is_none());
+    }
+
+    #[test]
+    fn rejects_square_images_as_heroes() {
+        assert!(!matches_asset_shape(
+            AssetKind::Hero,
+            512.0,
+            512.0,
+            1.0,
+            3840.0 / 1240.0,
+            0.35,
+            (800, 250),
+        ));
+    }
+
+    #[test]
+    fn accepts_standard_hero_dimensions() {
+        assert!(matches_asset_shape(
+            AssetKind::Hero,
+            1920.0,
+            620.0,
+            1920.0 / 620.0,
+            3840.0 / 1240.0,
+            0.35,
+            (800, 250),
+        ));
+    }
+}
