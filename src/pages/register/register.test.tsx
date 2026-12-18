@@ -28,7 +28,6 @@ describe("Register page", () => {
     vi.clearAllMocks();
   });
 
-  // Rendering tests
   it("renders register form with all input fields", () => {
     renderWithProviders(<Register />);
 
@@ -100,7 +99,6 @@ describe("Register page", () => {
     expect(title).toBeTruthy();
   });
 
-  // Avatar handling tests
   it("converts file to Data URL and updates avatar state", async () => {
     const { container } = renderWithProviders(<Register />);
 
@@ -148,7 +146,6 @@ describe("Register page", () => {
     expect(avatarImage).toBeFalsy();
   });
 
-  // Drag and drop tests
   it("accepts image files on drop", async () => {
     const { container } = renderWithProviders(<Register />);
 
@@ -238,7 +235,6 @@ describe("Register page", () => {
     expect(submitButton.disabled).toBe(true);
   });
 
-  // Form submission tests
   it("submits registration with all credentials", async () => {
     const user = userEvent.setup();
     mockAuthService.register.mockResolvedValue(undefined);
@@ -353,7 +349,6 @@ describe("Register page", () => {
     ) as HTMLInputElement;
     const submitButton = screen.getByRole("button", { name: /Registrarse/i });
 
-    // First submission - error
     fireEvent.change(usernameInput, { target: { value: "testuser1" } });
     fireEvent.change(emailInput, { target: { value: "test1@example.com" } });
     fireEvent.change(passwordInput, { target: { value: "password123" } });
@@ -363,7 +358,6 @@ describe("Register page", () => {
       expect(screen.getByText("Error 1")).toBeTruthy();
     });
 
-    // Second submission - error should be cleared first
     fireEvent.change(usernameInput, { target: { value: "testuser2" } });
     fireEvent.change(emailInput, { target: { value: "test2@example.com" } });
     await user.click(submitButton);
@@ -490,7 +484,6 @@ describe("Register page", () => {
     });
   });
 
-  // Navigation tests
   it("navigates to login page when login button clicked", async () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<Register />);
@@ -498,7 +491,6 @@ describe("Register page", () => {
     const loginButton = container.querySelector(".login-register-button");
     await user.click(loginButton!);
 
-    // The navigateWithTransition mock calls the callback which performs navigation
     expect(loginButton).toBeTruthy();
   });
 
@@ -582,7 +574,6 @@ describe("Register page", () => {
       'input[type="file"]',
     ) as HTMLInputElement;
 
-    // Spy on click method
     const clickSpy = vi.spyOn(fileInput, "click");
 
     fireEvent.click(avatarContainer);
@@ -657,7 +648,6 @@ describe("Register page", () => {
 
     fireEvent.click(avatarContainer);
 
-    // Should not click during loading
     expect(clickSpy).not.toHaveBeenCalled();
   });
 

@@ -1,73 +1,28 @@
-# React + TypeScript + Vite
+# Dragon Launcher
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Dragon Launcher is the Tauri desktop client for the game library and player
+progression experience.
 
-Currently, two official plugins are available:
+## Steam configuration
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Steam data is requested by the Tauri layer, not by the backend. Open
+**Settings > Plataformas externas** in the desktop app and enter:
 
-## React Compiler
+- **Steam Web API Key** for the authenticated library, game details and
+  achievements.
+- **SteamGridDB API Key** for covers, heroes, logos and icons.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The keys are stored in the Tauri Store for the current desktop installation.
+They are not written to `localStorage` or sent to the backend. If the keys are
+missing, the launcher keeps showing the locally installed Steam games and the
+remote library remains unavailable until the keys are configured.
 
-## Expanding the ESLint configuration
+The backend is still used for authentication, user profiles, titles and
+progression updates. In the desktop app, Steam OpenID is completed locally by
+Rust through a temporary loopback callback, then the verified Steam account is
+stored in the Tauri Store. A backend account is not required to connect Steam
+or use the local Steam session. If a backend login has no linked Steam account,
+the desktop app reuses the saved local session and links it automatically; if
+there is no saved session, it starts the local linking flow.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+The browser version keeps the backend-based Steam OpenID redirect flow.

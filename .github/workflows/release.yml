@@ -2,11 +2,40 @@ name: Publish Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - "main"
 
 jobs:
+  generate-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.create_tag.outputs.tag_name }}
+    steps:
+      - name: Create version from run number
+        id: create_tag
+        run: |
+          NUM=${{ github.run_number }}
+          CENTENTA=$((NUM / 100))
+          DECENTA=$(((NUM / 10) % 10))
+          UNIDAD=$((NUM % 10))
+
+          TAG_NAME="${CENTENTA}.${DECENTA}.${UNIDAD}"
+          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
+  tag:
+    needs: generate-tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create Tag
+        id: tag
+        run: |
+          git config --local user.name "GitHub Action"
+          git config --local user.email "action@github.com"
+          TAG_NAME="${{ needs.generate-tag.outputs.tag_name }}"
+          git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
+          git push origin "$TAG_NAME"
   publish-tauri:
+    needs: [generate-tag, tag]
     permissions:
       contents: write
     strategy:
@@ -18,7 +47,8 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - name: setup node
         uses: actions/setup-node@v4
         with:
@@ -38,30 +68,30 @@ jobs:
       - name: generate changelog from commit titles
         id: changelog
         run: |
-          CURRENT_TAG=${{ github.ref_name }}
-          ALL_TAGS=$(git tag -l --sort=-version:refname)
-          PREVIOUS_TAG=""
-          FOUND_CURRENT=false
-          for tag in $ALL_TAGS; do
-            if [ "$tag" = "$CURRENT_TAG" ]; then
-              FOUND_CURRENT=true
-            elif [ "$FOUND_CURRENT" = true ]; then
-              PREVIOUS_TAG="$tag"
-              break
-            fi
-          done
+          git fetch --tags --force
+          CURRENT_TAG="${{ needs.generate-tag.outputs.tag_name }}"
+
+          PREVIOUS_TAG=$(git describe --tags --abbrev=0 "${CURRENT_TAG}^" 2>/dev/null || echo "")
 
           if [ -z "$PREVIOUS_TAG" ]; then
-            CHANGELOG=$(git log --pretty=format:"- %s" $CURRENT_TAG)
+            CHANGELOG=$(git log --pretty=format:"- %s" "$CURRENT_TAG")
           else
-            CHANGELOG=$(git log --pretty=format:"- %s" ${PREVIOUS_TAG}..${CURRENT_TAG})
+            CHANGELOG=$(git log --pretty=format:"- %s" "${PREVIOUS_TAG}..${CURRENT_TAG}")
           fi
 
-          CHANGELOG="${CHANGELOG//'%'/'%25'}"
-          CHANGELOG="${CHANGELOG//$'\n'/'%0A'}"
-          CHANGELOG="${CHANGELOG//$'\r'/'%0D'}"
-
-          echo "release_changelog=$CHANGELOG" >> $GITHUB_OUTPUT
+          {
+            echo "release_changelog<<EOF"
+            echo "$CHANGELOG"
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+        shell: bash
+      - name: Update version in Cargo.toml and tauri.conf.json
+        run: |
+          CLEAN_VERSION="${{ needs.generate-tag.outputs.tag_name }}"
+          sed -i -E "0,/^version = \".*\"/s//version = \"$CLEAN_VERSION\"/" src-tauri/Cargo.toml
+          if [ -f "src-tauri/tauri.conf.json" ]; then
+            sed -i -E "s/\"version\": \"[^\"]*\"/\"version\": \"$CLEAN_VERSION\"/" src-tauri/tauri.conf.json
+          fi
         shell: bash
 
       - name: build and publish tauri app
@@ -69,10 +99,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: "App v__VERSION__"
+          tagName: "${{ needs.generate-tag.outputs.tag_name }}"
+          releaseName: "App ${{ needs.generate-tag.outputs.tag_name }}"
           releaseBody: |
             ## Changelog
             ${{ steps.changelog.outputs.release_changelog }}
-          releaseDraft: true
           prerelease: false

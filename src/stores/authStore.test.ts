@@ -557,10 +557,7 @@ describe('authStore', () => {
 
       await useAuthStore.getState().recalculateUserLevelFromAchievements();
 
-      expect(getSteamPlayerAchievementsBatch).toHaveBeenCalledWith(
-        [112],
-        mockToken,
-      );
+      expect(getSteamPlayerAchievementsBatch).toHaveBeenCalledWith([112]);
     });
 
     it('keeps local progression and warns when progression persistence fails', async () => {

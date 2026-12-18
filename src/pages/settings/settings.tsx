@@ -4,6 +4,11 @@ import { isTauri } from "@tauri-apps/api/core";
 import { clearLocalAppCache } from "../../services/cacheMaintenanceService";
 import { authService } from "../../services/authService";
 import { applyWindowSettings } from "../../services/windowSettingsService";
+import {
+  getSteamSession,
+  loadSteamCredentials,
+  saveSteamCredentials,
+} from "../../services/steamCredentialsService";
 import { useAuthStore } from "../../stores/authStore";
 import { useLibraryStore } from "../../stores/libraryStore";
 import {
@@ -52,6 +57,41 @@ export default function Settings() {
   const [feedback, setFeedback] = useState<string | null>(
     (location.state as SettingsLocationState | null)?.steamMessage ?? null,
   );
+  const [steamApiKey, setSteamApiKey] = useState("");
+  const [steamGridDbApiKey, setSteamGridDbApiKey] = useState("");
+  const [areSteamCredentialsLoaded, setAreSteamCredentialsLoaded] =
+    useState(false);
+  const [localSteamId, setLocalSteamId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void Promise.all([loadSteamCredentials(), getSteamSession()])
+      .then(([credentials, session]) => {
+        if (cancelled) {
+          return;
+        }
+
+        setSteamApiKey(credentials.steamApiKey);
+        setSteamGridDbApiKey(credentials.steamGridDbApiKey);
+        setLocalSteamId(session?.steamId ?? null);
+        setAreSteamCredentialsLoaded(true);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAreSteamCredentialsLoaded(true);
+          setFeedback(
+            error instanceof Error
+              ? error.message
+              : "No se pudieron cargar las claves de Steam.",
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const steamStatus = searchParams.get("steam");
@@ -97,16 +137,18 @@ export default function Settings() {
   }, [resolution, windowMode]);
 
   const steamStatusLabel = useMemo(() => {
-    if (!user) {
-      return "Inicia sesión para conectar Steam.";
-    }
-
-    if (user.steamId) {
+    if (user?.steamId) {
       return `Conectada como ${user.steamId}`;
     }
 
-    return "Steam no conectada.";
-  }, [user]);
+    if (localSteamId) {
+      return `Conectada localmente como ${localSteamId}`;
+    }
+
+    return user
+      ? "Steam no conectada."
+      : "Conecta Steam para guardar la sesión localmente.";
+  }, [localSteamId, user]);
 
   const handleLogout = () => {
     logout();
@@ -116,13 +158,19 @@ export default function Settings() {
 
   const handleSteamToggle = async () => {
     try {
-      if (user?.steamId) {
+      if (user?.steamId || localSteamId) {
         await authService.disconnectSteam();
+        setLocalSteamId(null);
+        resetLibrary();
         setFeedback("Cuenta de Steam desconectada correctamente.");
         return;
       }
 
-      authService.connectSteam("/settings");
+      await authService.connectSteam("/settings");
+      const session = await getSteamSession();
+      setLocalSteamId(session?.steamId ?? null);
+      resetLibrary();
+      setFeedback("Cuenta de Steam conectada correctamente.");
     } catch (error) {
       setFeedback(
         error instanceof Error
@@ -132,12 +180,32 @@ export default function Settings() {
     }
   };
 
+  const handleSaveSteamCredentials = async () => {
+    try {
+      await saveSteamCredentials({
+        steamApiKey,
+        steamGridDbApiKey,
+      });
+      setFeedback(
+        "Claves guardadas. Se usarán para cargar la biblioteca y los datos de Steam.",
+      );
+    } catch (error) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : "No se pudieron guardar las claves de Steam.",
+      );
+    }
+  };
+
   const handleVisitSteamProfile = () => {
-    if (!user?.steamId) {
+    const steamId = user?.steamId ?? localSteamId;
+
+    if (!steamId) {
       return;
     }
 
-    const steamCommunityProfile = `https://steamcommunity.com/profiles/${user.steamId}`;
+    const steamCommunityProfile = `https://steamcommunity.com/profiles/${steamId}`;
 
     if (isTauri()) {
       window.location.href = `steam://openurl/${steamCommunityProfile}`;
@@ -287,18 +355,60 @@ export default function Settings() {
                 void handleSteamToggle();
               }}
             >
-              {user?.steamId ? "Desconectar Steam" : "Conectar Steam"}
+              {user?.steamId || localSteamId
+                ? "Desconectar Steam"
+                : "Conectar Steam"}
             </button>
 
             <button
               type="button"
               className="settings-inline-button"
-              disabled={!user?.steamId}
+              disabled={!user?.steamId && !localSteamId}
               onClick={handleVisitSteamProfile}
             >
               Ver perfil Steam
             </button>
           </div>
+          <label htmlFor="steam-api-key">Steam Web API Key</label>
+          <input
+            id="steam-api-key"
+            type="password"
+            autoComplete="off"
+            value={steamApiKey}
+            onChange={(event) => setSteamApiKey(event.target.value)}
+            placeholder="Introduce tu clave de Steam"
+            disabled={!areSteamCredentialsLoaded}
+          />
+          <label htmlFor="steamgriddb-api-key">SteamGridDB API Key</label>
+          <input
+            id="steamgriddb-api-key"
+            type="password"
+            autoComplete="off"
+            value={steamGridDbApiKey}
+            onChange={(event) => setSteamGridDbApiKey(event.target.value)}
+            placeholder="Introduce tu clave de SteamGridDB"
+            disabled={!areSteamCredentialsLoaded}
+          />
+          <p className="settings-hint">
+            Las claves se guardan de forma local en Tauri y nunca se envían al
+            backend. Son necesarias para cargar datos remotos de Steam.
+          </p>
+          <button
+            type="button"
+            className="settings-inline-button"
+            onClick={() => {
+              void handleSaveSteamCredentials();
+            }}
+            disabled={!areSteamCredentialsLoaded || !isTauri()}
+          >
+            Guardar claves Steam
+          </button>
+          {!isTauri() ? (
+            <p className="settings-hint">
+              La configuración de claves está disponible en la aplicación de
+              escritorio.
+            </p>
+          ) : null}
         </section>
 
         <section className="settings-group">

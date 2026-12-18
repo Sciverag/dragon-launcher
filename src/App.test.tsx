@@ -147,7 +147,6 @@ describe("App component", () => {
       </BrowserRouter>,
     );
 
-    // Should have Routes element rendered
     expect(true).toBe(true);
   });
 

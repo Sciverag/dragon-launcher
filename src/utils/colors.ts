@@ -125,7 +125,6 @@ export const extractDominantColor = {
             const img = new Image();
             img.crossOrigin = "anonymous";
             img.onload = () => {
-                resolve();
                 const canvas = document.createElement("canvas");
                 canvas.width = img.width;
                 canvas.height = img.height;
@@ -153,7 +152,8 @@ export const extractDominantColor = {
                     b = Math.round(b / pixelCount);
                     let hex = `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
                     hex = ensureMinimumBrightness(hex);
-                    return hex;
+                    resolve(hex);
+                    return;
                 }
                 resolve(undefined);
             };

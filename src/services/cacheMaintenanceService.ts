@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { appDataDir, join } from "@tauri-apps/api/path";
+import { appCacheDir, join } from "@tauri-apps/api/path";
 import { exists, remove } from "@tauri-apps/plugin-fs";
 
 const ACHIEVEMENT_SNAPSHOTS_STORAGE_KEY = "achievementProgressSnapshots";
@@ -19,8 +19,8 @@ async function clearDiskCache() {
         return false;
     }
 
-    const base = await appDataDir();
-    const cacheDir = await join(base, "dragon-launcher", "cache");
+    const base = await appCacheDir();
+    const cacheDir = await join(base, "images");
     const cacheExists = await exists(cacheDir);
 
     if (!cacheExists) {

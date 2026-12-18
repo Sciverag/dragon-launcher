@@ -1,6 +1,10 @@
 import axios from "axios";
 import type { User } from "../types/user";
 import type { game, SteamAchievementProgress } from "../types/game";
+import {
+    getSteamPlayerAchievementsBatchForSteamId,
+} from "./gameService";
+import { getSteamLibraryForSteamId } from "./libraryService";
 
 type AchievementSnapshotResponse = {
     appId: string;
@@ -22,9 +26,28 @@ export async function getUserProfile(userId: string) {
 }
 
 export async function getPublicAchievementsOverview(userId: string) {
-    const response = await axios.get<PublicAchievementsOverviewResponse>(
-        `http://localhost:4500/assets/steam/users/${userId}/achievements-overview`,
+    const user = await getUserProfile(userId);
+
+    if (!user.steamId) {
+        return {
+            games: [],
+            snapshots: [],
+        } satisfies PublicAchievementsOverviewResponse;
+    }
+
+    const games = await getSteamLibraryForSteamId(user.steamId);
+    const appIds = games.map((game) => game.id);
+    const achievements = await getSteamPlayerAchievementsBatchForSteamId(
+        appIds,
+        user.steamId,
     );
 
-    return response.data;
+    return {
+        games,
+        snapshots: achievements.map((entry) => ({
+            appId: String(entry.appId),
+            achievements: entry.achievements,
+            updatedAt: Date.now(),
+        })),
+    } satisfies PublicAchievementsOverviewResponse;
 }

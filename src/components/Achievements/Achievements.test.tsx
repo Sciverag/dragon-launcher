@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import Achievements from "./Achievements";
 import type { SteamAchievementProgress } from "../../types/game";
@@ -269,5 +269,25 @@ describe("Achievements", () => {
       ".achievement-item__icon--hidden",
     );
     expect(hiddenLockedIcons.length).toBeGreaterThan(0);
+  });
+
+  it("keeps an achievement visible with a placeholder when its icon fails", () => {
+    const achievements = [
+      {
+        ...mockAchievements[0],
+        icon: "not-a-valid-image",
+        iconGray: "",
+      },
+    ];
+    const { container } = render(<Achievements achievements={achievements} />);
+
+    fireEvent.error(container.querySelector("img") as HTMLImageElement);
+
+    expect(
+      screen.getByRole("img", {
+        name: "First Achievement (imagen no disponible)",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("First Achievement")).toBeInTheDocument();
   });
 });

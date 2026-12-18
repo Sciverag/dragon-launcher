@@ -95,12 +95,6 @@ function Library() {
         return;
       }
 
-      if (!user?.steamId) {
-        setGames(localGames.sort((a, b) => b.last_played - a.last_played));
-        setLoading(false);
-        return;
-      }
-
       try {
         const remoteGames = await getSteamLibrary();
 
@@ -124,7 +118,6 @@ function Library() {
       cancelled = true;
       setLoading(false);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setGames, shouldReloadLibrary, currentSteamId]);
 
   return (

@@ -65,7 +65,6 @@ describe("Login page", () => {
       "Contraseña",
     ) as HTMLInputElement;
 
-    // Use fireEvent for onChange events
     fireEvent.change(emailInput, { target: { value: "test@example.com" } });
     fireEvent.change(passwordInput, { target: { value: "password123" } });
 
@@ -218,7 +217,6 @@ describe("Login page", () => {
       name: /Iniciar Sesión/i,
     });
 
-    // First submission - error
     fireEvent.change(emailInput, { target: { value: "test@example.com" } });
     fireEvent.change(passwordInput, { target: { value: "password123" } });
     await user.click(submitButton);
@@ -227,7 +225,6 @@ describe("Login page", () => {
       expect(screen.getByText("Error 1")).toBeTruthy();
     });
 
-    // Second submission - should clear error first
     fireEvent.change(emailInput, { target: { value: "test2@example.com" } });
     await user.click(submitButton);
 

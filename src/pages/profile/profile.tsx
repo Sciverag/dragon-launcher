@@ -16,6 +16,7 @@ import {
 import type { game } from "../../types/game";
 import type { User } from "../../types/user";
 import "./profile.css";
+import AchievementImage from "../../components/AchievementImage/AchievementImage";
 
 export default function Profile() {
   const userId = useParams<{ userId: string }>().userId;
@@ -438,8 +439,8 @@ export default function Profile() {
                         title={`${achievement.name} · ${achievement.gameName}`}
                         className="profile-achievement-icon-item"
                       >
-                        <img
-                          src={achievement.icon}
+                        <AchievementImage
+                          icon={achievement.icon}
                           alt={achievement.name}
                           className={`profile-achievement-icon profile-achievement-icon--${achievement.quality}`}
                         />

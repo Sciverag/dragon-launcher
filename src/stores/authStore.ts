@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import axios from 'axios';
 import type { User } from '../types/user';
+import type { SteamPlayerAchievementsResponse } from '../types/game';
 import { getSteamPlayerAchievementsBatch } from '../services/gameService';
 import { useLibraryStore } from './libraryStore';
 import {
@@ -339,14 +340,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     const initialUser = useAuthStore.getState().user;
     const token = useAuthStore.getState().token;
 
-    if (!initialUser || !token || useAuthStore.getState().isRecalculatingAchievements) {
+    if (useAuthStore.getState().isRecalculatingAchievements) {
       return;
     }
 
     set({ isRecalculatingAchievements: true });
 
     try {
-      let currentUser: User = initialUser;
+      let currentUser: User | null = initialUser;
       const libraryGames = useLibraryStore.getState().games;
       const autoClaimedTitles = new Set<string>();
       const snapshotByAppId = new Map(
@@ -359,12 +360,25 @@ export const useAuthStore = create<AuthState>((set) => ({
           return shouldRefreshAchievementSnapshot(snapshot?.updatedAt, game.last_played);
         })
         .map((game) => game.id);
+      let refreshedAchievements: SteamPlayerAchievementsResponse[] = [];
+
+      if (appIdsToRefresh.length > 0) {
+        try {
+          refreshedAchievements =
+            await getSteamPlayerAchievementsBatch(appIdsToRefresh);
+        } catch (error) {
+          console.warn(
+            "Failed to refresh Steam achievements; keeping previous snapshots.",
+            error,
+          );
+        }
+      }
+
       const achievementsByAppId = new Map(
-        (
-          appIdsToRefresh.length > 0
-            ? await getSteamPlayerAchievementsBatch(appIdsToRefresh, token)
-            : []
-        ).map((response) => [String(response.appId), response]),
+        refreshedAchievements.map((response) => [
+          String(response.appId),
+          response,
+        ]),
       );
 
       for (const game of libraryGames) {
@@ -404,7 +418,12 @@ export const useAuthStore = create<AuthState>((set) => ({
                 currentUser?.unlockedTitles?.some((title) => title?.trim().toLowerCase() === normalizedTitle),
               );
 
-              if (!alreadyUnlocked && !autoClaimedTitles.has(normalizedTitle)) {
+              if (
+                currentUser &&
+                token &&
+                !alreadyUnlocked &&
+                !autoClaimedTitles.has(normalizedTitle)
+              ) {
                 await useAuthStore.getState().claimTitle(appId, game.name, titleName);
                 autoClaimedTitles.add(normalizedTitle);
                 const refreshedUser = useAuthStore.getState().user;
@@ -427,29 +446,34 @@ export const useAuthStore = create<AuthState>((set) => ({
 
       const nextXp = calculateTotalXpFromStoredAchievements();
       const nextLevelProgress = getLevelProgress(nextXp);
-      let nextUser: User = {
-        ...currentUser,
-        xp: nextXp,
-        level: nextLevelProgress.level,
-      };
 
-      try {
-        const response = await axios.post(
-          'http://localhost:4500/auth/progression/update',
-          { level: nextLevelProgress.level, xp: nextXp },
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
+      if (currentUser) {
+        let nextUser: User = {
+          ...currentUser,
+          xp: nextXp,
+          level: nextLevelProgress.level,
+        };
 
-        nextUser = mergeUserWithServerData(nextUser, response.data?.user);
-      } catch (error) {
-        console.warn('Failed to persist progression to backend; keeping local values.', error);
+        if (token) {
+          try {
+            const response = await axios.post(
+              'http://localhost:4500/auth/progression/update',
+              { level: nextLevelProgress.level, xp: nextXp },
+              { headers: { Authorization: `Bearer ${token}` } },
+            );
+
+            nextUser = mergeUserWithServerData(nextUser, response.data?.user);
+          } catch (error) {
+            console.warn('Failed to persist progression to backend; keeping local values.', error);
+          }
+        }
+
+        localStorage.setItem('user', JSON.stringify(nextUser));
+
+        set({
+          user: nextUser,
+        });
       }
-
-      localStorage.setItem('user', JSON.stringify(nextUser));
-
-      set({
-        user: nextUser,
-      });
     } finally {
       set({ isRecalculatingAchievements: false });
     }

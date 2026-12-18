@@ -6,15 +6,20 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
 }));
 
-vi.mock('axios');
-
 vi.mock('../stores/authStore', () => ({
   useAuthStore: {
     getState: vi.fn(),
   },
 }));
 
-import axios from 'axios';
+vi.mock('./steamCredentialsService', () => ({
+  getSteamSession: vi.fn(() => Promise.resolve(null)),
+  loadSteamCredentials: vi.fn(() => Promise.resolve({
+    steamApiKey: 'steam-api-key',
+    steamGridDbApiKey: 'grid-api-key',
+  })),
+}));
+
 import { useAuthStore } from '../stores/authStore';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -54,7 +59,7 @@ describe('libraryService', () => {
         platform: 'Steam',
         isLocal: true,
       });
-      expect(invoke).toHaveBeenCalledWith('get_steam_library');
+      expect(invoke).toHaveBeenCalledWith('get_local_steam_library');
     });
 
     it('should mark games as local', async () => {
@@ -67,45 +72,37 @@ describe('libraryService', () => {
   });
 
   describe('getSteamLibrary', () => {
-    it('should throw error when no token', async () => {
+    it('should throw error when no linked Steam account', async () => {
       vi.mocked(useAuthStore.getState).mockReturnValue(
-        { token: null } as ReturnType<typeof useAuthStore.getState>
+        { user: null } as ReturnType<typeof useAuthStore.getState>
       );
 
       await expect(getSteamLibrary()).rejects.toThrow(
-        'Debes iniciar sesion para obtener la libreria de Steam'
+        'Debes vincular una cuenta de Steam para obtener la biblioteca remota'
       );
     });
 
-    it('should fetch remote Steam library with token', async () => {
+    it('should fetch remote Steam library with the local API key', async () => {
       vi.mocked(useAuthStore.getState).mockReturnValue(
-        { token: 'test-token' } as ReturnType<typeof useAuthStore.getState>
+        { user: { steamId: '76561198000000000' } } as ReturnType<typeof useAuthStore.getState>
       );
-      vi.mocked(axios.get).mockResolvedValue({
-        data: mockGames,
-      } as Awaited<ReturnType<typeof axios.get>>);
+      vi.mocked(invoke).mockResolvedValue(mockGames);
 
       const result = await getSteamLibrary();
 
       expect(result).toHaveLength(2);
       expect(result[0].isLocal).toBe(false);
-      expect(axios.get).toHaveBeenCalledWith(
-        'http://localhost:4500/assets/steam/library',
-        {
-          headers: {
-            Authorization: 'Bearer test-token',
-          },
-        }
-      );
+      expect(invoke).toHaveBeenCalledWith('get_steam_library', {
+        apiKey: 'steam-api-key',
+        steamId: '76561198000000000',
+      });
     });
 
     it('should mark remote games correctly', async () => {
       vi.mocked(useAuthStore.getState).mockReturnValue(
-        { token: 'test-token' } as ReturnType<typeof useAuthStore.getState>
+        { user: { steamId: '76561198000000000' } } as ReturnType<typeof useAuthStore.getState>
       );
-      vi.mocked(axios.get).mockResolvedValue({
-        data: [mockGames[0]],
-      } as Awaited<ReturnType<typeof axios.get>>);
+      vi.mocked(invoke).mockResolvedValue([mockGames[0]]);
 
       const result = await getSteamLibrary();
 
@@ -114,10 +111,10 @@ describe('libraryService', () => {
 
     it('should handle API errors', async () => {
       vi.mocked(useAuthStore.getState).mockReturnValue(
-        { token: 'test-token' } as ReturnType<typeof useAuthStore.getState>
+        { user: { steamId: '76561198000000000' } } as ReturnType<typeof useAuthStore.getState>
       );
       const error = new Error('API Error');
-      vi.mocked(axios.get).mockRejectedValue(error);
+      vi.mocked(invoke).mockRejectedValue(error);
 
       await expect(getSteamLibrary()).rejects.toThrow('API Error');
     });

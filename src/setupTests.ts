@@ -14,6 +14,8 @@ vi.mock('@tauri-apps/api/core', () => {
     };
 });
 
+URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+
 vi.mock('@tauri-apps/plugin-log', () => ({
     info: vi.fn(),
     error: vi.fn(),
@@ -31,7 +33,6 @@ globalThis.IntersectionObserver = class IntersectionObserver {
     unobserve() { return null; }
 } as any;
 
-// Mock scrollTo, scrollIntoView, and focus for HTMLElement
 HTMLElement.prototype.scrollTo = vi.fn();
 HTMLElement.prototype.scrollIntoView = vi.fn();
 HTMLElement.prototype.focus = vi.fn();

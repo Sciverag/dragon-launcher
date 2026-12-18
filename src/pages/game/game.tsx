@@ -20,6 +20,7 @@ import { ThemeContext } from "../../userContext";
 import Achievements from "../../components/Achievements/Achievements";
 import { createPortal } from "react-dom";
 import {
+  getGameDetails,
   getGameAssets,
   getSteamPlayerAchievements,
   hasValidSteamAchievements,
@@ -121,8 +122,6 @@ const getUrlForPlatform = (
 ): string | null => {
   if (!gameId) return null;
   switch (platform) {
-    case STEAM_PLATFORM:
-      return `/steam-api/api/appdetails?appids=${gameId}`;
     case "Epic":
       return `/api/epic/games/${gameId}`;
     default:
@@ -203,7 +202,6 @@ function Game() {
   const { gameId, gamePlatform } = useParams();
   const orientation = useLibraryStore((state) => state.orientation);
   const libraryGames = useLibraryStore((state) => state.games);
-  const token = useAuthStore((state) => state.token);
   const updateUser = useAuthStore((state) => state.updateUser);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [game, setGame] = useState<game_detail | null>(null);
@@ -250,12 +248,9 @@ function Game() {
   }, []);
 
   const handleFetchAchievements = useCallback(
-    async (gameIdParam: string, tokenParam: string) => {
+    async (gameIdParam: string) => {
       try {
-        const playerStats = await getSteamPlayerAchievements(
-          gameIdParam,
-          tokenParam,
-        );
+        const playerStats = await getSteamPlayerAchievements(gameIdParam);
         setPlayerAchievementData(playerStats);
         setPlayerAchievements(playerStats.unlockedCount);
 
@@ -307,17 +302,35 @@ function Game() {
 
   const fetchGameDetails = useCallback(async () => {
     try {
-      const url = getUrlForPlatform(gamePlatform, gameId);
-      if (!url) return;
+      if (!gameId) {
+        return;
+      }
 
-      const response = await axios.get(url);
-      const gameData = response.data[gameId as string].data;
+      const url = getUrlForPlatform(gamePlatform, gameId);
+      const gameData =
+        gamePlatform === STEAM_PLATFORM
+          ? await getGameDetails(gameId)
+          : url
+            ? (await axios.get(url)).data[gameId].data
+            : null;
+
+      if (!gameData) {
+        return;
+      }
 
       const selectedGame = libraryGames.find(
         (entry) => String(entry.id) === String(gameId),
       );
 
-      let resolvedBackground = background;
+      let resolvedBackground =
+        background ||
+        (typeof gameData.background_raw === "string"
+          ? gameData.background_raw
+          : typeof gameData.background === "string"
+            ? gameData.background
+            : typeof gameData.header_image === "string"
+              ? gameData.header_image
+              : "");
       if (!resolvedBackground && gameId && gamePlatform) {
         try {
           const assets = await getGameAssets(gameId, gamePlatform);
@@ -327,7 +340,7 @@ function Game() {
         }
       }
 
-      setGameHasReleased(gameData.release_date.coming_soon === false);
+      setGameHasReleased(gameData.release_date?.coming_soon === false);
       setIsInstalled(selectedGame?.isLocal ?? false);
 
       const gameDetails = extractGameDetails(
@@ -341,17 +354,11 @@ function Game() {
         handleExtractDominantColor(gameDetails.background);
       }
 
-      const hasValidAchievements = hasValidSteamAchievements(
-        gameDetails.achievements,
-      );
-
       if (
         gamePlatform === STEAM_PLATFORM &&
-        token &&
-        gameId &&
-        hasValidAchievements
+        gameId
       ) {
-        await handleFetchAchievements(gameId, token);
+        await handleFetchAchievements(gameId);
       }
     } catch (error) {
       console.error("Failed to fetch game details:", error);
@@ -363,7 +370,6 @@ function Game() {
     gamePlatform,
     handleExtractDominantColor,
     libraryGames,
-    token,
   ]);
 
   useEffect(() => {
@@ -373,7 +379,9 @@ function Game() {
     fetchGameDetails();
   }, [fetchGameDetails]);
 
-  const hasValidAchievements = hasValidSteamAchievements(game?.achievements);
+  const hasValidAchievements =
+    hasValidSteamAchievements(game?.achievements) ||
+    (playerAchievementData?.totalCount ?? 0) > 0;
 
   const totalAchievements =
     playerAchievementData?.totalCount ?? game?.achievements?.total ?? 0;

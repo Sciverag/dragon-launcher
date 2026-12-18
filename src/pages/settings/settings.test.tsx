@@ -23,6 +23,12 @@ vi.mock("../../services/windowSettingsService", () => ({
   applyWindowSettings: vi.fn(),
 }));
 
+vi.mock("../../services/steamCredentialsService", () => ({
+  loadSteamCredentials: vi.fn(() => new Promise(() => {})),
+  getSteamSession: vi.fn().mockResolvedValue(null),
+  saveSteamCredentials: vi.fn(),
+}));
+
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: vi.fn(() => false),
 }));

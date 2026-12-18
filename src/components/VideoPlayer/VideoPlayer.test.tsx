@@ -53,7 +53,6 @@ describe("VideoPlayer", () => {
         selector(mockSettingsStore),
     );
 
-    // Mock HTMLVideoElement methods
     HTMLVideoElement.prototype.play = vi.fn(() => Promise.resolve());
     HTMLVideoElement.prototype.pause = vi.fn();
     vi.clearAllMocks();
@@ -87,7 +86,6 @@ describe("VideoPlayer", () => {
 
     const button = container.querySelector(".control-button");
     expect(button).toBeInTheDocument();
-    // Video starts playing (isPlaying: true), so button shows pause
     expect(button?.textContent).toContain("pause");
   });
 
@@ -102,7 +100,6 @@ describe("VideoPlayer", () => {
 
     const button = container.querySelector(".control-button") as HTMLElement;
 
-    // Initially playing (pause icon)
     expect(button.textContent).toContain("pause");
 
     fireEvent.click(button);
@@ -131,12 +128,10 @@ describe("VideoPlayer", () => {
       ".progress-slider",
     ) as HTMLInputElement;
 
-    // Set max first to allow changing value
     Object.defineProperty(slider, "max", { value: "100", writable: true });
 
     fireEvent.change(slider, { target: { value: "50", max: "100" } });
 
-    // Value should update in state, but input.value may not reflect immediately
     expect(slider).toBeInTheDocument();
   });
 
@@ -278,7 +273,6 @@ describe("VideoPlayer", () => {
     );
 
     const video = container.querySelector("video") as HTMLVideoElement;
-    // poster is resolved to full URL by browser
     expect(video?.poster).toContain("poster.jpg");
   });
 
@@ -292,7 +286,6 @@ describe("VideoPlayer", () => {
     );
 
     const video = container.querySelector("video") as HTMLVideoElement;
-    // poster is resolved to full URL by browser
     expect(video?.poster).toContain("bg.jpg");
   });
 
@@ -435,10 +428,8 @@ describe("VideoPlayer", () => {
     const video = container.querySelector("video") as HTMLVideoElement;
     Object.defineProperty(video, "readyState", { value: 2, writable: true });
 
-    // First timeUpdate starts animation
     fireEvent.timeUpdate(video);
 
-    // Animation is in progress. Component should handle multiple events gracefully
     expect(video).toBeInTheDocument();
   });
 
@@ -507,7 +498,6 @@ describe("VideoPlayer", () => {
 
     fireEvent.loadedMetadata(video);
 
-    // Duration is not set by default, should be 0 or NaN
     expect(isNaN(video.duration) || video.duration === 0).toBe(true);
   });
 
@@ -640,6 +630,54 @@ describe("VideoPlayer", () => {
     await waitFor(() => {
       expect(video.volume).toBe(0.5);
       expect(video.muted).toBe(false);
+    });
+  });
+
+  it("does not restart the stream when volume or mute state changes", async () => {
+    vi.mocked(Hls.isSupported).mockReturnValue(false);
+    let audioVolume = 0.5;
+    let audioMuted = false;
+    (useSettingsStore as unknown as Mock).mockImplementation(
+      (selector: (store: typeof mockSettingsStore) => unknown) =>
+        selector({ ...mockSettingsStore, audioVolume, audioMuted }),
+    );
+
+    const { rerender } = render(
+      <VideoPlayer
+        videoUrl="video.mp4"
+        videoPoster="poster.jpg"
+        gameBackground="bg.jpg"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(HTMLVideoElement.prototype.play).toHaveBeenCalledTimes(1);
+    });
+
+    audioVolume = 0.7;
+    rerender(
+      <VideoPlayer
+        videoUrl="video.mp4"
+        videoPoster="poster.jpg"
+        gameBackground="bg.jpg"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(HTMLVideoElement.prototype.play).toHaveBeenCalledTimes(1);
+    });
+
+    audioMuted = true;
+    rerender(
+      <VideoPlayer
+        videoUrl="video.mp4"
+        videoPoster="poster.jpg"
+        gameBackground="bg.jpg"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(HTMLVideoElement.prototype.play).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -827,8 +865,9 @@ describe("VideoPlayer", () => {
     expect(getContextSpy).toHaveBeenCalled();
     expect(toDataUrlSpy).toHaveBeenCalledWith("image/png");
     expect(
-      (container.querySelector(".video-container") as HTMLElement).style
-        .getPropertyValue("--video-halo-background"),
+      (
+        container.querySelector(".video-container") as HTMLElement
+      ).style.getPropertyValue("--video-halo-background"),
     ).toContain("data:image/png;base64,backdrop");
 
     vi.useRealTimers();
@@ -858,8 +897,9 @@ describe("VideoPlayer", () => {
     fireEvent.timeUpdate(video);
 
     expect(
-      (container.querySelector(".video-container") as HTMLElement).style
-        .getPropertyValue("--video-halo-background"),
+      (
+        container.querySelector(".video-container") as HTMLElement
+      ).style.getPropertyValue("--video-halo-background"),
     ).toBe("none");
     getContextSpy.mockRestore();
   });
@@ -873,7 +913,9 @@ describe("VideoPlayer", () => {
       />,
     );
     const video = container.querySelector("video") as HTMLVideoElement;
-    const slider = container.querySelector(".progress-slider") as HTMLInputElement;
+    const slider = container.querySelector(
+      ".progress-slider",
+    ) as HTMLInputElement;
 
     const currentTimeSetter = vi.fn();
     Object.defineProperty(video, "currentTime", {
