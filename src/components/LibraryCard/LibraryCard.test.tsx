@@ -375,6 +375,7 @@ describe("LibraryCard", () => {
   });
 
   it("continues loading optional assets after the cover is unavailable", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.mocked(existsInCache).mockResolvedValue(false);
     vi.mocked(getGameAssets).mockResolvedValueOnce({
       libraryCapsule: "remote-cover.jpg",
@@ -410,6 +411,11 @@ describe("LibraryCard", () => {
       expect(getGameAssets).toHaveBeenCalledWith(1, "Steam");
       expect(getCachedImage).toHaveBeenCalledTimes(4);
     });
+    expect(warnSpy).toHaveBeenCalledWith(
+      "Optional game cover is unavailable",
+      expect.objectContaining({ gameId: 1 }),
+    );
+    warnSpy.mockRestore();
   });
 
   it("keeps the card usable when optional assets fail", async () => {

@@ -151,6 +151,16 @@ function renderGameComponent(
   );
 }
 
+beforeEach(() => {
+  vi.mocked(getSteamPlayerAchievements).mockResolvedValue({
+    appId: 12345,
+    steamId: "76561198000000000",
+    unlockedCount: 0,
+    totalCount: 0,
+    achievements: [],
+  });
+});
+
 describe("Game Component - Rendering", () => {
   beforeEach(() => {
     vi.clearAllMocks();

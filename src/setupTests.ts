@@ -14,6 +14,8 @@ vi.mock('@tauri-apps/api/core', () => {
     };
 });
 
+URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+
 vi.mock('@tauri-apps/plugin-log', () => ({
     info: vi.fn(),
     error: vi.fn(),

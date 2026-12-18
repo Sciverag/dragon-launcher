@@ -2,11 +2,27 @@ name: Publish Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - "main"
 
 jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.tag.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create Tag
+        id: tag
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@github.com"
+          TAG_NAME="v${{ github.run_number }}"
+          git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
+          git push origin $TAG_NAME
+          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
   publish-tauri:
+    needs: tag
     permissions:
       contents: write
     strategy:
@@ -38,7 +54,7 @@ jobs:
       - name: generate changelog from commit titles
         id: changelog
         run: |
-          CURRENT_TAG=${{ github.ref_name }}
+          CURRENT_TAG=${{ needs.tag.outputs.tag_name }}
           ALL_TAGS=$(git tag -l --sort=-version:refname)
           PREVIOUS_TAG=""
           FOUND_CURRENT=false
@@ -69,10 +85,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: v__VERSION__
-          releaseName: "App v__VERSION__"
+          tagName: ${{ needs.tag.outputs.tag_name }}
+          releaseName: "App ${{ needs.tag.outputs.tag_name }}"
           releaseBody: |
             ## Changelog
             ${{ steps.changelog.outputs.release_changelog }}
-          releaseDraft: true
           prerelease: false
