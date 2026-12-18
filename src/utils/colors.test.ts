@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   interpolateColor,
   toRgba,
@@ -9,11 +9,15 @@ import {
 } from './colors';
 
 describe('colors utilities', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
   describe('interpolateColor.interpolate', () => {
     it('should interpolate between two 6-digit hex colors', () => {
       const result = interpolateColor.interpolate('#FF0000', '#0000FF', 0.5);
       expect(result).toMatch(/^#[0-9a-f]{6}$/i);
-      // At 0.5, should be roughly in the middle
       const middle = interpolateColor.interpolate('#000000', '#FFFFFF', 0.5);
       expect(middle).toBe('#808080');
     });
@@ -80,9 +84,8 @@ describe('colors utilities', () => {
 
   describe('ensureMinimumBrightness', () => {
     it('should brighten dark colors to meet minimum lightness', () => {
-      const darkColor = '#1a1a1a'; // Very dark
+      const darkColor = '#1a1a1a';
       const result = ensureMinimumBrightness(darkColor, 60);
-      // Parse the result to verify it's lighter
       const originalR = parseInt(darkColor.slice(1, 3), 16);
       const resultR = parseInt(result.slice(1, 3), 16);
       expect(resultR).toBeGreaterThan(originalR);
@@ -98,7 +101,6 @@ describe('colors utilities', () => {
       const color = '#808080';
       const result1 = ensureMinimumBrightness(color, 30);
       const result2 = ensureMinimumBrightness(color, 80);
-      // Result with higher minLightness should be brighter
       const r1 = parseInt(result1.slice(1, 3), 16);
       const r2 = parseInt(result2.slice(1, 3), 16);
       expect(r2).toBeGreaterThanOrEqual(r1);
@@ -133,7 +135,7 @@ describe('colors utilities', () => {
     it('loads an image and averages its pixel channels', async () => {
       const drawImage = vi.fn();
       const getImageData = vi.fn(() => ({
-        data: new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]),
+        data: new Uint8ClampedArray([200, 0, 0, 255, 0, 0, 100, 255]),
       }));
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
         drawImage,
@@ -143,21 +145,22 @@ describe('colors utilities', () => {
       class MockImage {
         width = 2;
         height = 1;
+        naturalWidth = 2;
+        naturalHeight = 1;
         crossOrigin = '';
         onload: (() => void) | null = null;
 
         set src(_value: string) {
-          this.onload?.();
+          queueMicrotask(() => this.onload?.());
         }
       }
       vi.stubGlobal('Image', MockImage);
 
       await expect(
         extractDominantColor.extract('https://example.com/image.jpg'),
-      ).resolves.toBeUndefined();
+      ).resolves.toBe('#ff3399');
       expect(drawImage).toHaveBeenCalled();
       expect(getImageData).toHaveBeenCalledWith(0, 0, 2, 1);
-      vi.restoreAllMocks();
     });
 
     it('resolves without a color when canvas context is unavailable', async () => {
@@ -166,11 +169,13 @@ describe('colors utilities', () => {
       class MockImage {
         width = 1;
         height = 1;
+        naturalWidth = 1;
+        naturalHeight = 1;
         crossOrigin = '';
         onload: (() => void) | null = null;
 
         set src(_value: string) {
-          this.onload?.();
+          queueMicrotask(() => this.onload?.());
         }
       }
       vi.stubGlobal('Image', MockImage);
@@ -178,7 +183,6 @@ describe('colors utilities', () => {
       await expect(
         extractDominantColor.extract('https://example.com/image.jpg'),
       ).resolves.toBeUndefined();
-      vi.restoreAllMocks();
     });
   });
 
@@ -192,7 +196,6 @@ describe('colors utilities', () => {
 
     it('should clamp values at boundaries (0-255)', () => {
       const result = enlightenColor.enlighten('#FF0000', 50);
-      // Red channel should stay at 255 (clamped)
       expect(result.slice(1, 3)).toBe('FF');
       expect(result).toMatch(/^#[0-9A-F]{6}$/);
     });

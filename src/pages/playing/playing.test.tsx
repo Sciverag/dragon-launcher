@@ -4,7 +4,6 @@ import { MemoryRouter } from "react-router-dom";
 import { ThemeContext } from "../../userContext";
 import Playing from "./playing";
 
-// Mock dependencies
 vi.mock("../../utils/animations", () => ({
   navigateWithTransition: vi.fn((_selectors, callback) => {
     callback();

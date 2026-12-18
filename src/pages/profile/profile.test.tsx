@@ -168,7 +168,7 @@ describe("Profile Page", () => {
 
   it("shows loading state before profile is loaded", () => {
     (userService.getUserProfile as ReturnType<typeof vi.fn>).mockImplementation(
-      () => new Promise(() => {}), // Never resolves
+      () => new Promise(() => {}),
     );
 
     render(
@@ -573,9 +573,8 @@ describe("Profile Page", () => {
 
     unmount();
 
-    // Verify no pending requests cause state updates after unmount
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(true).toBe(true); // If we got here without errors, cleanup worked
+    expect(true).toBe(true);
   });
 
   it("renders avatar with correct src when profile loads", async () => {

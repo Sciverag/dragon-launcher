@@ -77,7 +77,7 @@ describe('cacheStore - Cache utility functions', () => {
       let callCount = 0;
       const mockExists = vi.fn(async () => {
         callCount++;
-        return callCount < 2; // The cover exists, the background does not
+        return callCount < 2;
       });
       const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));

@@ -43,7 +43,6 @@ describe('libraryStore', () => {
 
   it('retrieves orientation from localStorage on initialization', () => {
     localStorage.setItem('libraryOrientation', 'grid');
-    // Create new store instance to test initialization
     const orientation = localStorage.getItem('libraryOrientation');
     expect(orientation).toBe('grid');
   });
@@ -268,7 +267,6 @@ describe('libraryStore', () => {
     useLibraryStore.getState().setOrientation('grid');
     useLibraryStore.getState().resetLibrary();
 
-    // Reset only affects games and hasLoadedGames, not orientation
     expect(useLibraryStore.getState().orientation).toBe('grid');
   });
 

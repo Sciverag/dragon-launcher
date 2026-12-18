@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ThemeContext } from "../../userContext";
 import Game from "./game";
@@ -14,8 +20,8 @@ import {
   getLevelProgress,
   saveAchievementSnapshot,
 } from "../../utils/leveling";
+import { extractDominantColor } from "../../utils/colors";
 
-// Mock dependencies
 vi.mock("axios");
 vi.mock("../../services/gameService", () => ({
   getGameDetails: vi.fn(async () => {
@@ -49,8 +55,16 @@ vi.mock("../../utils/animations", () => ({
 }));
 
 vi.mock("../../components/VideoPlayer/VideoPlayer", () => ({
-  default: ({ videoUrl }: { videoUrl: string }) => (
-    <div data-testid="video-player">{videoUrl}</div>
+  default: ({
+    videoUrl,
+    accentColor,
+  }: {
+    videoUrl: string;
+    accentColor?: string;
+  }) => (
+    <div data-testid="video-player" data-accent-color={accentColor}>
+      {videoUrl}
+    </div>
   ),
 }));
 
@@ -367,6 +381,78 @@ describe("Game Component - Rendering", () => {
     await waitFor(() => {
       const miscContainer = container.querySelector(".miscelania-container");
       expect(miscContainer).toBeTruthy();
+    });
+  });
+
+  it("uses the detected game color for the achievement progress and video player", async () => {
+    vi.mocked(extractDominantColor.extract).mockResolvedValue("#336699");
+    vi.mocked(hasValidSteamAchievements).mockReturnValue(true);
+    vi.mocked(getSteamPlayerAchievements).mockResolvedValue({
+      appId: 12345,
+      steamId: "76561198000000000",
+      unlockedCount: 1,
+      totalCount: 2,
+      achievements: [
+        {
+          apiName: "one",
+          name: "One",
+          description: "One",
+          hidden: false,
+          icon: "one.png",
+          iconGray: "one-gray.png",
+          achieved: true,
+          unlockTime: 1,
+          globalPercent: 50,
+        },
+        {
+          apiName: "two",
+          name: "Two",
+          description: "Two",
+          hidden: false,
+          icon: "two.png",
+          iconGray: "two-gray.png",
+          achieved: false,
+          unlockTime: null,
+          globalPercent: 50,
+        },
+      ],
+    });
+    vi.mocked(mockAxios.get).mockResolvedValue({
+      data: {
+        "12345": {
+          data: {
+            steam_appid: "12345",
+            name: "Test Game",
+            detailed_description: "Description",
+            developers: ["Dev"],
+            genres: [],
+            release_date: { date: "2024-01-01", coming_soon: false },
+            movies: [
+              {
+                thumbnail: "http://example.com/thumb.jpg",
+                hls_h264: "http://example.com/video.m3u8",
+              },
+            ],
+            achievements: { total: 2 },
+          },
+        },
+      },
+    });
+
+    const { container } = renderGameComponent();
+
+    await waitFor(() => {
+      const progressStyle = container
+        .querySelector(".progress-bar__fill")
+        ?.getAttribute("style");
+      expect(progressStyle).toMatch(
+        /#336699|rgb\(\s*51\s*,\s*102\s*,\s*153\s*\)/i,
+      );
+      expect(
+        container
+          .querySelector('[data-testid="video-player"]')
+          ?.getAttribute("data-accent-color"),
+      ).toBe("#336699");
     });
   });
 
@@ -806,9 +892,7 @@ describe("Game Component - uncovered branches", () => {
     renderGameComponent();
 
     await waitFor(() => {
-      expect(getSteamPlayerAchievements).toHaveBeenCalledWith(
-        "12345",
-      );
+      expect(getSteamPlayerAchievements).toHaveBeenCalledWith("12345");
       expect(saveAchievementSnapshot).toHaveBeenCalled();
       expect(calculateTotalXpFromStoredAchievements).toHaveBeenCalled();
       expect(getLevelProgress).toHaveBeenCalled();

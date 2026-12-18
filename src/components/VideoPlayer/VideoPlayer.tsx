@@ -34,6 +34,7 @@ export default function VideoPlayer({
   const lastColorSampleRef = useRef(0);
   const accentColorRef = useRef(accentColor);
   const volumeRef = useRef(globalAudioVolume);
+  const mutedRef = useRef(globalAudioMuted);
   const haloTransitionRef = useRef<number | null>(null);
 
   const accentRgba = useCallback(
@@ -211,7 +212,7 @@ export default function VideoPlayer({
       video.addEventListener("play", onPlay);
       video.addEventListener("pause", onPause);
       video.volume = volumeRef.current;
-      video.muted = globalAudioMuted;
+      video.muted = mutedRef.current;
 
       return () => {
         hls.destroy();
@@ -219,7 +220,7 @@ export default function VideoPlayer({
         video.removeEventListener("pause", onPause);
       };
     },
-    [globalAudioMuted]
+    []
   );
 
   const setupNativeStream = useCallback(
@@ -229,14 +230,14 @@ export default function VideoPlayer({
       video.addEventListener("play", onPlay);
       video.addEventListener("pause", onPause);
       video.volume = volumeRef.current;
-      video.muted = globalAudioMuted;
+      video.muted = mutedRef.current;
 
       return () => {
         video.removeEventListener("play", onPlay);
         video.removeEventListener("pause", onPause);
       };
     },
-    [globalAudioMuted]
+    []
   );
 
   useEffect(() => {
@@ -245,6 +246,7 @@ export default function VideoPlayer({
 
   useEffect(() => {
     volumeRef.current = globalAudioVolume;
+    mutedRef.current = globalAudioMuted;
 
     if (videoRef.current) {
       videoRef.current.volume = globalAudioVolume;
@@ -268,7 +270,7 @@ export default function VideoPlayer({
     }
 
     return setupNativeStream(video, videoUrl, handlePlay, handlePause);
-  }, [globalAudioMuted, videoUrl, setupHlsStream, setupNativeStream]);
+  }, [videoUrl, setupHlsStream, setupNativeStream]);
 
   const handlePlayPause = useCallback(() => {
     if (videoRef.current) {

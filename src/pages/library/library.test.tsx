@@ -84,8 +84,6 @@ describe("Library Page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // clearAllMocks preserves mock implementations. Reset the service mocks so
-    // per-test resolved/rejected values cannot leak into another test.
     vi.mocked(libraryService.getSteamLibrary).mockReset();
     vi.mocked(libraryService.getSteamLibrary).mockResolvedValue([]);
     vi.mocked(libraryService.getSteamLocalLibrary).mockReset();
@@ -340,7 +338,6 @@ describe("Library Page", () => {
       </BrowserRouter>,
     );
 
-    // Ripple circles should initially not have visible class
     const rippleContainer = container.querySelector(".ripple-circles");
     expect(rippleContainer).toHaveClass("ripple-circles");
   });
@@ -489,7 +486,6 @@ describe("Library Page", () => {
       </BrowserRouter>,
     );
 
-    // When loading, LibraryGames should not render
     expect(container.querySelector(".library-games")).not.toBeInTheDocument();
 
     await act(async () => {
