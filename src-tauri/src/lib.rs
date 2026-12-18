@@ -151,10 +151,8 @@ async fn get_steam_assets(
 ) -> Result<steam::api::SteamAssets, String> {
     let cache_root = app
         .path()
-        .app_data_dir()
-        .map_err(|error| format!("Could not determine application data directory: {error}"))?
-        .join("dragon-launcher")
-        .join("cache");
+        .app_cache_dir()
+        .map_err(|error| format!("Could not determine application cache directory: {error}"))?;
 
     steam::api::get_assets(
         app_id,

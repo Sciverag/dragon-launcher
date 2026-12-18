@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { appDataDir, join } from '@tauri-apps/api/path';
+import { appCacheDir, join } from '@tauri-apps/api/path';
 import { exists, writeFile, mkdir } from '@tauri-apps/plugin-fs';
 import { fetch } from '@tauri-apps/plugin-http';
 
@@ -13,8 +13,11 @@ const CACHE_TYPE_ALIASES: Record<string, string[]> = {
 };
 
 class ImageDownloadError extends Error {
-    constructor(public readonly status: number) {
+    public readonly status: number;
+
+    constructor(status: number) {
         super(`Could not download image asset: ${status}`);
+        this.status = status;
         this.name = 'ImageDownloadError';
     }
 }
@@ -33,12 +36,12 @@ const steamStoreDetailsPromises = new Map<
 >();
 
 export async function getImagePath(appId: number, type: string, platform: string) {
-    const base = await appDataDir();
-    return await join(base, 'dragon-launcher', 'cache', IMAGE_CACHE_DIRECTORY, `${platform}`, `${type}`, `${appId}`);
+    const base = await appCacheDir();
+    return await join(base, IMAGE_CACHE_DIRECTORY, `${platform}`, `${type}`, `${appId}`);
 }
 
 async function getCachePathCandidates(appId: number, type: string, platform: string) {
-    const base = await appDataDir();
+    const base = await appCacheDir();
     const typeAliases = CACHE_TYPE_ALIASES[type] ?? [type];
     const platformAliases = Array.from(
         new Set([platform, platform.toLowerCase(), platform.toUpperCase()]),
@@ -48,12 +51,10 @@ async function getCachePathCandidates(appId: number, type: string, platform: str
     const cacheRoots = [
         ...platformAliases.map((platformAlias) => [
             base,
-            'dragon-launcher',
-            'cache',
             IMAGE_CACHE_DIRECTORY,
             platformAlias,
         ]),
-        [base, 'dragon-launcher', 'cache', IMAGE_CACHE_DIRECTORY],
+        [base, IMAGE_CACHE_DIRECTORY],
     ];
 
     for (const cacheRoot of cacheRoots) {
@@ -89,8 +90,10 @@ async function hasCachedImage(appId: number, type: string, platform: string) {
 export async function existsInCache(appId: number, platform: string) {
     const coverExists = await hasCachedImage(appId, 'covers', platform);
     const backExists = await hasCachedImage(appId, 'background', platform);
+    const logoExists = await hasCachedImage(appId, 'logo', platform);
+    const iconExists = await hasCachedImage(appId, 'icon', platform);
 
-    return coverExists && backExists
+    return coverExists && backExists && logoExists && iconExists;
 
 }
 

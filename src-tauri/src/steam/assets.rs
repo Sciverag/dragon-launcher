@@ -199,26 +199,76 @@ fn find_library_cache_asset(root: &Path, app_id: u32, kind: AssetKind) -> Option
         .join("appcache")
         .join("librarycache")
         .join(app_id.to_string());
-    let entries = fs::read_dir(directory).ok()?;
     let mut candidates = Vec::new();
 
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !is_supported_image(&path) {
-            continue;
-        }
-
-        let Some(candidate) = classify_candidate(&path, kind) else {
-            continue;
-        };
-        candidates.push(candidate);
-    }
+    collect_library_cache_candidates(&directory, kind, None, &mut candidates);
 
     candidates.sort_by(compare_candidates);
     candidates.into_iter().next().map(|candidate| candidate.path)
 }
 
+fn collect_library_cache_candidates(
+    directory: &Path,
+    kind: AssetKind,
+    directory_kind: Option<AssetKind>,
+    candidates: &mut Vec<Candidate>,
+) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let child_kind = library_cache_asset_kind(path.file_name()).or(directory_kind);
+            collect_library_cache_candidates(&path, kind, child_kind, candidates);
+            continue;
+        }
+
+        if !path.is_file() || !is_supported_image(&path) {
+            continue;
+        }
+
+        let candidate = match (directory_kind, kind) {
+            (Some(AssetKind::Logo), AssetKind::Logo)
+            | (Some(AssetKind::Capsule), AssetKind::Capsule)
+            | (Some(AssetKind::Header), AssetKind::Header)
+            | (Some(AssetKind::Hero), AssetKind::Hero) => {
+                classify_candidate_with_hint(&path, kind)
+            }
+            (Some(_), AssetKind::Icon) => None,
+            _ => classify_candidate(&path, kind),
+        };
+
+        if let Some(candidate) = candidate {
+            candidates.push(candidate);
+        }
+    }
+}
+
+fn library_cache_asset_kind(name: Option<&std::ffi::OsStr>) -> Option<AssetKind> {
+    match name?.to_str()?.to_ascii_lowercase().as_str() {
+        "library_capsule" => Some(AssetKind::Capsule),
+        "library_header" => Some(AssetKind::Header),
+        "library_hero" => Some(AssetKind::Hero),
+        "logo" => Some(AssetKind::Logo),
+        _ => None,
+    }
+}
+
 fn classify_candidate(path: &Path, kind: AssetKind) -> Option<Candidate> {
+    classify_candidate_with_hint_inner(path, kind, false)
+}
+
+fn classify_candidate_with_hint(path: &Path, kind: AssetKind) -> Option<Candidate> {
+    classify_candidate_with_hint_inner(path, kind, true)
+}
+
+fn classify_candidate_with_hint_inner(
+    path: &Path,
+    kind: AssetKind,
+    explicit_directory: bool,
+) -> Option<Candidate> {
     let name = path.file_name()?.to_str()?.to_ascii_lowercase();
     let dimensions = size(path).ok()?;
     let width = dimensions.width as f64;
@@ -227,10 +277,14 @@ fn classify_candidate(path: &Path, kind: AssetKind) -> Option<Candidate> {
 
     let (score, expected_ratio, ratio_tolerance, minimum_dimensions) = match kind {
         AssetKind::Capsule => {
-            if name.contains("logo") || name.contains("hero") || name.contains("header") {
+            if !explicit_directory
+                && (name.contains("logo") || name.contains("hero") || name.contains("header"))
+            {
                 return None;
             }
-            let score = if name.contains("600x900") {
+            let score = if explicit_directory {
+                400
+            } else if name.contains("600x900") {
                 300
             } else if name.contains("300x450") {
                 290
@@ -242,10 +296,12 @@ fn classify_candidate(path: &Path, kind: AssetKind) -> Option<Candidate> {
             (score, 2.0 / 3.0, 0.2, (200, 300))
         }
         AssetKind::Header => {
-            if name.contains("logo") || name.contains("hero") {
+            if !explicit_directory && (name.contains("logo") || name.contains("hero")) {
                 return None;
             }
-            let score = if name.contains("header") {
+            let score = if explicit_directory {
+                400
+            } else if name.contains("header") {
                 300
             } else if name.contains("460x215") || name.contains("920x430") {
                 290
@@ -255,10 +311,12 @@ fn classify_candidate(path: &Path, kind: AssetKind) -> Option<Candidate> {
             (score, 920.0 / 430.0, 0.3, (400, 180))
         }
         AssetKind::Hero => {
-            if name.contains("logo") || name.contains("header") {
+            if !explicit_directory && (name.contains("logo") || name.contains("header")) {
                 return None;
             }
-            let score = if name.contains("hero") {
+            let score = if explicit_directory {
+                400
+            } else if name.contains("hero") {
                 300
             } else if name.contains("1920x620") || name.contains("3840x1240") {
                 290
@@ -268,16 +326,16 @@ fn classify_candidate(path: &Path, kind: AssetKind) -> Option<Candidate> {
             (score, 3840.0 / 1240.0, 0.35, (800, 250))
         }
         AssetKind::Logo => {
-            if !name.contains("logo") || !has_alpha_channel(path) {
+            if !explicit_directory && (!name.contains("logo") || !has_alpha_channel(path)) {
                 return None;
             }
-            (300, 1.0, f64::MAX, (1, 1))
+            (if explicit_directory { 400 } else { 300 }, 1.0, f64::MAX, (1, 1))
         }
         AssetKind::Icon => {
-            if !name.contains("icon") && !name.contains("emblem") {
+            if !explicit_directory && !name.contains("icon") && !name.contains("emblem") {
                 return None;
             }
-            (300, 1.0, f64::MAX, (1, 1))
+            (if explicit_directory { 400 } else { 300 }, 1.0, f64::MAX, (1, 1))
         }
     };
 
@@ -355,7 +413,10 @@ fn has_alpha_channel(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify_candidate, matches_asset_shape, parse_library_paths, AssetKind};
+    use super::{
+        classify_candidate, library_cache_asset_kind, matches_asset_shape, parse_library_paths,
+        AssetKind,
+    };
     use std::path::Path;
 
     #[test]
@@ -397,5 +458,29 @@ mod tests {
             0.35,
             (800, 250),
         ));
+    }
+
+    #[test]
+    fn maps_nested_library_cache_directories_to_asset_kinds() {
+        assert_eq!(
+            library_cache_asset_kind(Some(std::ffi::OsStr::new("library_capsule"))),
+            Some(AssetKind::Capsule)
+        );
+        assert_eq!(
+            library_cache_asset_kind(Some(std::ffi::OsStr::new("library_header"))),
+            Some(AssetKind::Header)
+        );
+        assert_eq!(
+            library_cache_asset_kind(Some(std::ffi::OsStr::new("library_hero"))),
+            Some(AssetKind::Hero)
+        );
+        assert_eq!(
+            library_cache_asset_kind(Some(std::ffi::OsStr::new("logo"))),
+            Some(AssetKind::Logo)
+        );
+        assert_eq!(
+            library_cache_asset_kind(Some(std::ffi::OsStr::new("icon"))),
+            None
+        );
     }
 }

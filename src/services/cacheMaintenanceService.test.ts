@@ -6,12 +6,12 @@ vi.mock('@tauri-apps/plugin-fs');
 
 import { clearLocalAppCache } from './cacheMaintenanceService';
 import { isTauri } from '@tauri-apps/api/core';
-import { appDataDir, join } from '@tauri-apps/api/path';
+import { appCacheDir, join } from '@tauri-apps/api/path';
 import { exists, remove } from '@tauri-apps/plugin-fs';
 
 describe('cacheMaintenanceService', () => {
   const mockIsTauri = vi.mocked(isTauri);
-  const mockAppDataDir = vi.mocked(appDataDir);
+  const mockAppCacheDir = vi.mocked(appCacheDir);
   const mockJoin = vi.mocked(join);
   const mockExists = vi.mocked(exists);
   const mockRemove = vi.mocked(remove);
@@ -20,8 +20,8 @@ describe('cacheMaintenanceService', () => {
     localStorage.clear();
     vi.clearAllMocks();
     
-    mockAppDataDir.mockResolvedValue('/home/user/.config');
-    mockJoin.mockResolvedValue('/home/user/.config/dragon-launcher/cache');
+    mockAppCacheDir.mockResolvedValue('/home/user/.cache/dragon-launcher');
+    mockJoin.mockResolvedValue('/home/user/.cache/dragon-launcher/images');
     mockExists.mockResolvedValue(true);
     mockRemove.mockResolvedValue(undefined);
   });
@@ -56,7 +56,7 @@ describe('cacheMaintenanceService', () => {
 
       expect(mockIsTauri).toHaveBeenCalled();
       expect(result.removedDiskCache).toBe(false);
-      expect(mockAppDataDir).not.toHaveBeenCalled();
+      expect(mockAppCacheDir).not.toHaveBeenCalled();
     });
 
     it('should clear disk cache when Tauri is available', async () => {
@@ -65,10 +65,10 @@ describe('cacheMaintenanceService', () => {
 
       const result = await clearLocalAppCache();
 
-      expect(mockAppDataDir).toHaveBeenCalled();
-      expect(mockJoin).toHaveBeenCalledWith('/home/user/.config', 'dragon-launcher', 'cache');
-      expect(mockExists).toHaveBeenCalledWith('/home/user/.config/dragon-launcher/cache');
-      expect(mockRemove).toHaveBeenCalledWith('/home/user/.config/dragon-launcher/cache', { recursive: true });
+      expect(mockAppCacheDir).toHaveBeenCalled();
+      expect(mockJoin).toHaveBeenCalledWith('/home/user/.cache/dragon-launcher', 'images');
+      expect(mockExists).toHaveBeenCalledWith('/home/user/.cache/dragon-launcher/images');
+      expect(mockRemove).toHaveBeenCalledWith('/home/user/.cache/dragon-launcher/images', { recursive: true });
       expect(result.removedDiskCache).toBe(true);
     });
 
@@ -106,13 +106,13 @@ describe('cacheMaintenanceService', () => {
 
     it('should construct correct cache path', async () => {
       mockIsTauri.mockReturnValue(true);
-      const appDataPath = '/custom/app/data';
-      mockAppDataDir.mockResolvedValue(appDataPath);
-      mockJoin.mockResolvedValue(`${appDataPath}/dragon-launcher/cache`);
+      const appCachePath = '/custom/app/cache';
+      mockAppCacheDir.mockResolvedValue(appCachePath);
+      mockJoin.mockResolvedValue(`${appCachePath}/images`);
 
       await clearLocalAppCache();
 
-      expect(mockJoin).toHaveBeenCalledWith(appDataPath, 'dragon-launcher', 'cache');
+      expect(mockJoin).toHaveBeenCalledWith(appCachePath, 'images');
     });
   });
 });

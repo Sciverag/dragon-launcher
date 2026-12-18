@@ -31,24 +31,24 @@ describe('cacheStore - Cache utility functions', () => {
   describe('getImagePath', () => {
     it('should construct correct image path', async () => {
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
 
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
 
       const path = await getImagePath(123, 'covers', 'Steam');
 
-      expect(mockAppDataDir).toHaveBeenCalled();
+      expect(mockAppCacheDir).toHaveBeenCalled();
       expect(mockJoin).toHaveBeenCalled();
       expect(path).toContain('123');
     });
 
     it('should handle different image types', async () => {
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
 
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
 
       await getImagePath(456, 'banners', 'Epic');
 
@@ -59,17 +59,17 @@ describe('cacheStore - Cache utility functions', () => {
   describe('existsInCache', () => {
     it('should return true if all image files exist in cache', async () => {
       const mockExists = vi.fn().mockResolvedValue(true);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       const result = await existsInCache(123, 'Steam');
 
       expect(result).toBe(true);
-      expect(mockAppDataDir).toHaveBeenCalled();
+      expect(mockAppCacheDir).toHaveBeenCalled();
       expect(mockExists).toHaveBeenCalled();
     });
 
@@ -79,11 +79,11 @@ describe('cacheStore - Cache utility functions', () => {
         callCount++;
         return callCount < 2; // The cover exists, the background does not
       });
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       const result = await existsInCache(123, 'Steam');
@@ -94,17 +94,17 @@ describe('cacheStore - Cache utility functions', () => {
 
     it('should check all required image types', async () => {
       const mockExists = vi.fn().mockResolvedValue(true);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       await existsInCache(789, 'GOG');
 
       expect(mockJoin).toHaveBeenCalled();
-      expect(mockExists).toHaveBeenCalledTimes(2);
+      expect(mockExists).toHaveBeenCalledTimes(4);
     });
   });
 
@@ -115,7 +115,7 @@ describe('cacheStore - Cache utility functions', () => {
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
 
-      const result = await cacheImage(mockImageUrl, '/app-data/cache/image');
+      const result = await cacheImage(mockImageUrl, '/app-cache/cache/image');
 
       expect(result).toContain('.webp');
       expect(result).toBeTruthy();
@@ -137,7 +137,7 @@ describe('cacheStore - Cache utility functions', () => {
       vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
 
-      const result = await cacheImage(mockImageUrl, '/app-data/cache/image');
+      const result = await cacheImage(mockImageUrl, '/app-cache/cache/image');
 
       expect(mockFetch).toHaveBeenCalledWith(mockImageUrl);
       expect(mockMkdir).toHaveBeenCalled();
@@ -156,7 +156,7 @@ describe('cacheStore - Cache utility functions', () => {
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
 
       await expect(
-        cacheImage(mockImageUrl, '/app-data/cache/image')
+        cacheImage(mockImageUrl, '/app-cache/cache/image')
       ).rejects.toThrow('Network error');
     });
 
@@ -176,10 +176,10 @@ describe('cacheStore - Cache utility functions', () => {
       vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
 
-      await cacheImage(mockImageUrl, '/app-data/cache/subdir/image');
+      await cacheImage(mockImageUrl, '/app-cache/cache/subdir/image');
 
       expect(mockMkdir).toHaveBeenCalledWith(
-        '/app-data/cache/subdir',
+        '/app-cache/cache/subdir',
         { recursive: true }
       );
     });
@@ -188,11 +188,11 @@ describe('cacheStore - Cache utility functions', () => {
   describe('getCachedImage', () => {
     it('should return path if cached image exists', async () => {
       const mockExists = vi.fn().mockResolvedValue(true);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       const result = await getCachedImage(123, 'covers', undefined, 'Steam');
@@ -203,11 +203,11 @@ describe('cacheStore - Cache utility functions', () => {
 
     it('should throw error if file not cached and no URL provided', async () => {
       const mockExists = vi.fn().mockResolvedValue(false);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       await expect(
@@ -225,14 +225,14 @@ describe('cacheStore - Cache utility functions', () => {
       const mockMkdir = vi.fn().mockResolvedValue(undefined);
       const mockWriteFile = vi.fn().mockResolvedValue(undefined);
       const mockExists = vi.fn().mockResolvedValue(false);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(httpModule.fetch).mockImplementation(mockFetch);
       vi.mocked(fsModule.mkdir).mockImplementation(mockMkdir);
       vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       const result = await getCachedImage(123, 'covers', mockImageUrl, 'Steam');
@@ -252,14 +252,14 @@ describe('cacheStore - Cache utility functions', () => {
       const mockMkdir = vi.fn().mockResolvedValue(undefined);
       const mockWriteFile = vi.fn().mockResolvedValue(undefined);
       const mockExists = vi.fn().mockResolvedValue(false);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(httpModule.fetch).mockImplementation(mockFetch);
       vi.mocked(fsModule.mkdir).mockImplementation(mockMkdir);
       vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       await getCachedImage(
@@ -292,14 +292,14 @@ describe('cacheStore - Cache utility functions', () => {
       const mockMkdir = vi.fn().mockResolvedValue(undefined);
       const mockWriteFile = vi.fn().mockResolvedValue(undefined);
       const mockExists = vi.fn().mockResolvedValue(false);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(httpModule.fetch).mockImplementation(mockFetch);
       vi.mocked(fsModule.mkdir).mockImplementation(mockMkdir);
       vi.mocked(fsModule.writeFile).mockImplementation(mockWriteFile);
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       await getCachedImage(
@@ -318,27 +318,27 @@ describe('cacheStore - Cache utility functions', () => {
 
     it('should handle different platforms', async () => {
       const mockExists = vi.fn().mockResolvedValue(true);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       const result = await getCachedImage(789, 'backgrounds', undefined, 'GOG');
 
       expect(result).toBeTruthy();
-      expect(mockAppDataDir).toHaveBeenCalled();
+      expect(mockAppCacheDir).toHaveBeenCalled();
     });
 
     it('should handle file read errors', async () => {
 
       const mockExists = vi.fn().mockResolvedValue(true);
-      const mockAppDataDir = vi.fn().mockResolvedValue('/app-data');
+      const mockAppCacheDir = vi.fn().mockResolvedValue('/app-cache');
       const mockJoin = vi.fn(async (...parts: string[]) => parts.join('/'));
 
       vi.mocked(fsModule.exists).mockImplementation(mockExists);
-      vi.mocked(pathModule.appDataDir).mockImplementation(mockAppDataDir);
+      vi.mocked(pathModule.appCacheDir).mockImplementation(mockAppCacheDir);
       vi.mocked(pathModule.join).mockImplementation(mockJoin);
 
       const result = await getCachedImage(123, 'covers', undefined, 'Steam');

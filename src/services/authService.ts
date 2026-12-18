@@ -145,10 +145,10 @@ export const authService = {
     }
 
     if (isTauri()) {
-        return connectSteamLocally().then(() => undefined);
+      return connectSteamLocally().then(() => undefined);
     }
 
-    window.location.assign(buildSteamAuthUrl(token, returnPath));
+    window.location.assign(buildSteamAuthUrl(token as string, returnPath));
     return Promise.resolve();
   },
 

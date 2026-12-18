@@ -18,12 +18,12 @@
     "fs:allow-read",
     "fs:allow-write",
     "fs:allow-remove",
-    "fs:allow-appdata-read",
-    "fs:allow-appdata-write",
+    "fs:allow-appcache-read-recursive",
+    "fs:allow-appcache-write-recursive",
     "store:default",
     {
       "identifier": "fs:scope",
-      "allow": ["$APPDATA/**"]
+      "allow": ["$APPCACHE/**"]
     },
     {
       "identifier": "http:default",

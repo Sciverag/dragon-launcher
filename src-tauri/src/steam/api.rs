@@ -1,4 +1,5 @@
 use reqwest::Client;
+use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -17,6 +18,8 @@ const STEAM_SCHEMA_FOR_GAME_URL: &str =
     "https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/";
 const STEAM_GLOBAL_ACHIEVEMENTS_URL: &str =
     "https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/";
+const STEAM_COMMUNITY_ACHIEVEMENTS_URL: &str =
+    "https://steamcommunity.com/achievements/{app_id}?l=en";
 const STEAMGRIDDB_BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
 const STEAM_OPENID_URL: &str = "https://steamcommunity.com/openid/login";
 
@@ -156,6 +159,242 @@ struct GlobalPercentages {
 struct GlobalAchievement {
     name: String,
     percent: f64,
+}
+
+struct CommunityAchievement {
+    api_name: String,
+    name: String,
+    description: String,
+    icon: String,
+    icon_gray: String,
+    global_percent: Option<f64>,
+}
+
+fn normalize_html_text(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn parse_legacy_community_achievements(
+    document: &Html,
+) -> Result<Vec<CommunityAchievement>, String> {
+    let row_selector = Selector::parse(".achieveRow")
+        .map_err(|error| format!("Invalid Steam achievement row selector: {error}"))?;
+    let icon_selector = Selector::parse(".achieveImgHolder img")
+        .map_err(|error| format!("Invalid Steam achievement icon selector: {error}"))?;
+    let name_selector = Selector::parse(".achieveTxt h3")
+        .map_err(|error| format!("Invalid Steam achievement name selector: {error}"))?;
+    let description_selector = Selector::parse(".achieveTxt h5")
+        .map_err(|error| format!("Invalid Steam achievement description selector: {error}"))?;
+    let percent_selector = Selector::parse(".achievePercent")
+        .map_err(|error| format!("Invalid Steam achievement percent selector: {error}"))?;
+
+    document
+        .select(&row_selector)
+        .map(|row| {
+            let icon = row
+                .select(&icon_selector)
+                .next()
+                .and_then(|element| element.value().attr("src"))
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Steam achievement row is missing its icon".to_string())?
+                .to_string();
+            let name = row
+                .select(&name_selector)
+                .next()
+                .map(|element| element.text().collect::<Vec<_>>().join(" "))
+                .map(|value| normalize_html_text(&value))
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Steam achievement row is missing its name".to_string())?;
+            let description = row
+                .select(&description_selector)
+                .next()
+                .map(|element| element.text().collect::<Vec<_>>().join(" "))
+                .map(|value| normalize_html_text(&value))
+                .unwrap_or_default();
+            let global_percent = row
+                .select(&percent_selector)
+                .next()
+                .map(|element| element.text().collect::<String>())
+                .and_then(|value| {
+                    value
+                        .trim()
+                        .trim_end_matches('%')
+                        .trim()
+                        .replace(',', ".")
+                        .parse::<f64>()
+                        .ok()
+                });
+
+            Ok(CommunityAchievement {
+                api_name: String::new(),
+                name,
+                description,
+                icon,
+                icon_gray: String::new(),
+                global_percent,
+            })
+        })
+        .collect()
+}
+
+fn parse_ssr_community_achievements(
+    document: &Html,
+    app_id: u32,
+) -> Result<Option<Vec<CommunityAchievement>>, String> {
+    let script_selector = Selector::parse("script#valve-ssr-data")
+        .map_err(|error| format!("Invalid Steam SSR selector: {error}"))?;
+    let Some(script) = document.select(&script_selector).next() else {
+        return Ok(None);
+    };
+
+    let script_json: Value = serde_json::from_str(&script.text().collect::<String>())
+        .map_err(|error| format!("Invalid Steam SSR response: {error}"))?;
+    let query_data = script_json
+        .pointer("/renderContext/queryData")
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            script_json
+                .get("loaderData")
+                .and_then(|value| value.get(0))
+                .and_then(Value::as_str)
+                .and_then(|loader_data| serde_json::from_str::<Value>(loader_data).ok())
+                .and_then(|loader_json| {
+                    loader_json
+                        .pointer("/renderContext/queryData")
+                        .and_then(Value::as_str)
+                        .map(ToOwned::to_owned)
+                })
+        })
+        .ok_or_else(|| "Steam SSR response is missing query data".to_string())?;
+    let query_json: Value = serde_json::from_str(&query_data)
+        .map_err(|error| format!("Invalid Steam achievement query data: {error}"))?;
+    let queries = query_json
+        .get("queries")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Steam achievement query data is missing queries".to_string())?;
+    let schema_query = queries
+        .iter()
+        .find(|query| {
+            query.pointer("/queryKey/0").and_then(Value::as_str) == Some("achievements")
+                && query.pointer("/queryKey/2").and_then(Value::as_str) == Some("schema_v2")
+        })
+        .ok_or_else(|| "Steam SSR response is missing the achievement schema".to_string())?;
+    let groups = schema_query
+        .pointer("/state/data/groups")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Steam achievement schema is missing groups".to_string())?;
+    let percentages = queries
+        .iter()
+        .find(|query| {
+            query.pointer("/queryKey/0").and_then(Value::as_str) == Some("achievements")
+                && query.pointer("/queryKey/2").and_then(Value::as_str)
+                    == Some("globalpercentages")
+        })
+        .and_then(|query| query.pointer("/state/data/percentages"))
+        .and_then(Value::as_object);
+
+    let achievements = groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .get("achievements")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+        })
+        .map(|achievement| {
+            let api_name = achievement
+                .get("api_name")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Steam achievement is missing api_name".to_string())?;
+            let name = achievement
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Steam achievement is missing name".to_string())?;
+            let icon_achieved = achievement
+                .get("icon_achieved")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Steam achievement is missing achieved icon".to_string())?;
+            let icon_unachieved = achievement
+                .get("icon_unachieved")
+                .and_then(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Steam achievement is missing locked icon".to_string())?;
+            let internal_key = achievement.get("internal_key").and_then(Value::as_u64);
+            let global_percent = internal_key
+                .and_then(|key| percentages.and_then(|values| values.get(&key.to_string())))
+                .and_then(Value::as_f64);
+
+            Ok(CommunityAchievement {
+                api_name: api_name.to_string(),
+                name: name.to_string(),
+                description: achievement
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                icon: format!(
+                    "https://shared.fastly.steamstatic.com/community_assets/images/apps/{app_id}/{icon_achieved}"
+                ),
+                icon_gray: format!(
+                    "https://shared.fastly.steamstatic.com/community_assets/images/apps/{app_id}/{icon_unachieved}"
+                ),
+                global_percent,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()
+        .map(Some);
+
+    achievements
+}
+
+fn parse_community_achievements(
+    html: &str,
+    app_id: u32,
+) -> Result<Vec<CommunityAchievement>, String> {
+    let document = Html::parse_document(html);
+    if let Some(achievements) = parse_ssr_community_achievements(&document, app_id)? {
+        return Ok(achievements);
+    }
+
+    parse_legacy_community_achievements(&document)
+}
+
+async fn get_community_achievements(
+    client: &Client,
+    app_id: u32,
+) -> Result<Vec<CommunityAchievement>, String> {
+    let url = STEAM_COMMUNITY_ACHIEVEMENTS_URL.replace("{app_id}", &app_id.to_string());
+    let response = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, "Dragon Launcher")
+        .send()
+        .await
+        .map_err(|error| format!("Steam Community achievement request failed: {error}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "Steam Community achievement request failed with status {}",
+            response.status()
+        ));
+    }
+
+    let html = response
+        .text()
+        .await
+        .map_err(|error| format!("Invalid Steam Community achievement response: {error}"))?;
+    let achievements = parse_community_achievements(&html, app_id)?;
+
+    if achievements.is_empty() {
+        return Err("Steam Community returned no achievement rows".to_string());
+    }
+
+    Ok(achievements)
 }
 
 fn validate_key(value: &str, name: &str) -> Result<(), String> {
@@ -696,14 +935,22 @@ pub async fn get_player_achievements(
     validate_steam_id(steam_id)?;
 
     let client = Client::new();
-    let (player, schema, global) = tokio::join!(
+    let (player, schema, global, community) = tokio::join!(
         get_player_achievements_raw(&client, app_id, api_key, steam_id),
         get_schema(&client, app_id, api_key),
         get_global_percentages(&client, app_id),
+        get_community_achievements(&client, app_id),
     );
     let player = player?;
     let schema = schema.unwrap_or(None);
     let global = global.unwrap_or(None);
+    let community = match community {
+        Ok(achievements) => achievements,
+        Err(error) => {
+            log::warn!("Falling back to Steam API achievement metadata: {error}");
+            Vec::new()
+        }
+    };
 
     let player_by_name = player
         .playerstats
@@ -723,6 +970,14 @@ pub async fn get_player_achievements(
         .and_then(|game| game.available_game_stats)
         .and_then(|stats| stats.achievements)
         .unwrap_or_default();
+    let community_by_name = community
+        .iter()
+        .map(|achievement| (normalize_html_text(&achievement.name), achievement))
+        .collect::<HashMap<_, _>>();
+    let community_by_api_name = community
+        .iter()
+        .map(|achievement| (achievement.api_name.as_str(), achievement))
+        .collect::<HashMap<_, _>>();
 
     let achievements = if schema_achievements.is_empty() {
         player_by_name
@@ -743,23 +998,46 @@ pub async fn get_player_achievements(
         schema_achievements
             .into_iter()
             .map(|achievement| {
-            let player_achievement = player_by_name.get(&achievement.name);
+                let player_achievement = player_by_name.get(&achievement.name);
+                let api_name = achievement.name.clone();
+                let community_achievement = community_by_api_name
+                    .get(achievement.name.as_str())
+                    .copied()
+                    .or_else(|| {
+                        achievement
+                            .display_name
+                            .as_deref()
+                            .map(normalize_html_text)
+                            .and_then(|name| community_by_name.get(&name).copied())
+                    });
 
-            SteamAchievement {
-                api_name: achievement.name.clone(),
-                name: achievement
-                    .display_name
-                    .unwrap_or_else(|| achievement.name.clone()),
-                description: achievement.description.unwrap_or_default(),
-                hidden: achievement.hidden.unwrap_or(0) == 1,
-                icon: achievement.icon.unwrap_or_default(),
-                icon_gray: achievement.icongray.unwrap_or_default(),
-                achieved: player_achievement
-                    .map(|entry| entry.achieved == 1)
-                    .unwrap_or(false),
-                unlock_time: player_achievement.and_then(|entry| entry.unlocktime),
-                global_percent: global_by_name.get(&achievement.name).copied(),
-            }
+                SteamAchievement {
+                    api_name,
+                    name: community_achievement
+                        .map(|entry| entry.name.clone())
+                        .or_else(|| achievement.display_name.clone())
+                        .unwrap_or_else(|| achievement.name.clone()),
+                    description: community_achievement
+                        .map(|entry| entry.description.clone())
+                        .or_else(|| achievement.description.clone())
+                        .unwrap_or_default(),
+                    hidden: achievement.hidden.unwrap_or(0) == 1,
+                    icon: community_achievement
+                        .map(|entry| entry.icon.clone())
+                        .or_else(|| achievement.icon.clone())
+                        .unwrap_or_default(),
+                    icon_gray: community_achievement
+                        .map(|entry| entry.icon_gray.clone())
+                        .or_else(|| achievement.icongray.clone())
+                        .unwrap_or_default(),
+                    achieved: player_achievement
+                        .map(|entry| entry.achieved == 1)
+                        .unwrap_or(false),
+                    unlock_time: player_achievement.and_then(|entry| entry.unlocktime),
+                    global_percent: community_achievement
+                        .and_then(|entry| entry.global_percent)
+                        .or_else(|| global_by_name.get(&achievement.name).copied()),
+                }
             })
             .collect::<Vec<_>>()
     };
@@ -771,6 +1049,74 @@ pub async fn get_player_achievements(
         total_count: achievements.len(),
         achievements,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_community_achievements;
+
+    #[test]
+    fn parses_community_achievement_metadata() {
+        let html = r#"
+            <div class="achieveRow">
+                <div class="achieveImgHolder"><img src="https://shared.fastly.steamstatic.com/community_assets/images/apps/123/icon.jpg"></div>
+                <div class="achieveTxt">
+                    <h3>First achievement</h3>
+                    <h5>Complete the tutorial.</h5>
+                </div>
+                <div class="achievePercent">42,5%</div>
+            </div>
+        "#;
+
+        let achievements =
+            parse_community_achievements(html, 123).expect("valid achievement HTML");
+
+        assert_eq!(achievements.len(), 1);
+        assert_eq!(achievements[0].name, "First achievement");
+        assert_eq!(achievements[0].description, "Complete the tutorial.");
+        assert_eq!(
+            achievements[0].icon,
+            "https://shared.fastly.steamstatic.com/community_assets/images/apps/123/icon.jpg"
+        );
+        assert_eq!(achievements[0].global_percent, Some(42.5));
+    }
+
+    #[test]
+    fn returns_no_achievements_without_achievement_rows() {
+        let error =
+            parse_community_achievements("<html><body>No achievements</body></html>", 123)
+            .expect("selector parsing should succeed");
+
+        assert!(error.is_empty());
+    }
+
+    #[test]
+    fn parses_current_steam_ssr_achievement_schema() {
+        let html = r#"
+            <script id="valve-ssr-data" type="application/json">
+            {
+              "renderContext": {
+                "queryData": "{\"queries\":[{\"queryKey\":[\"achievements\",123,\"schema_v2\"],\"state\":{\"data\":{\"groups\":[{\"achievements\":[{\"internal_key\":42,\"api_name\":\"ACH_FIRST\",\"name\":\"First achievement\",\"description\":\"Complete the tutorial.\",\"icon_achieved\":\"achieved.jpg\",\"icon_unachieved\":\"locked.jpg\"}]}]}}},{\"queryKey\":[\"achievements\",123,\"globalpercentages\"],\"state\":{\"data\":{\"percentages\":{\"42\":42.5}}}}]}"
+              }
+            }
+            </script>
+        "#;
+
+        let achievements =
+            parse_community_achievements(html, 123).expect("valid Steam SSR achievement data");
+
+        assert_eq!(achievements.len(), 1);
+        assert_eq!(achievements[0].api_name, "ACH_FIRST");
+        assert_eq!(
+            achievements[0].icon,
+            "https://shared.fastly.steamstatic.com/community_assets/images/apps/123/achieved.jpg"
+        );
+        assert_eq!(
+            achievements[0].icon_gray,
+            "https://shared.fastly.steamstatic.com/community_assets/images/apps/123/locked.jpg"
+        );
+        assert_eq!(achievements[0].global_percent, Some(42.5));
+    }
 }
 
 pub async fn get_player_achievements_batch(

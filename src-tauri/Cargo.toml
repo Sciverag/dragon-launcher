@@ -27,6 +27,7 @@ tauri-plugin-fs = "2"
 tauri-plugin-http = "2"
 tauri-plugin-store = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+scraper = "0.24"
 tokio = { version = "1", features = ["macros", "rt"] }
 imagesize = "0.13"
 

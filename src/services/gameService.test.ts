@@ -97,7 +97,7 @@ describe("gameService", () => {
     const achievements = { appId: 570, achievements: [] };
     vi.mocked(invoke).mockResolvedValue(achievements);
 
-    await expect(getSteamPlayerAchievements("570", "ignored-token")).resolves.toEqual(
+    await expect(getSteamPlayerAchievements("570")).resolves.toEqual(
       achievements,
     );
     expect(invoke).toHaveBeenCalledWith("get_steam_player_achievements", {
