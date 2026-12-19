@@ -1,3 +1,4 @@
+use super::assets::{copy_asset_to_cache, discover_steam_paths, resolve_local_assets, LocalAssets};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,6 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use super::assets::{copy_asset_to_cache, discover_steam_paths, resolve_local_assets, LocalAssets};
 
 const STEAM_OWNED_GAMES_URL: &str =
     "https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/";
@@ -289,8 +289,7 @@ fn parse_ssr_community_achievements(
         .iter()
         .find(|query| {
             query.pointer("/queryKey/0").and_then(Value::as_str) == Some("achievements")
-                && query.pointer("/queryKey/2").and_then(Value::as_str)
-                    == Some("globalpercentages")
+                && query.pointer("/queryKey/2").and_then(Value::as_str) == Some("globalpercentages")
         })
         .and_then(|query| query.pointer("/state/data/percentages"))
         .and_then(Value::as_object);
@@ -414,161 +413,157 @@ fn validate_steam_id(steam_id: &str) -> Result<(), String> {
 }
 
 fn open_browser(url: &str) -> Result<(), String> {
-        #[cfg(target_os = "windows")]
-        let result = Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", url])
-            .spawn();
+    #[cfg(target_os = "windows")]
+    let result = Command::new("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
 
-        #[cfg(target_os = "macos")]
-        let result = Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "macos")]
+    let result = Command::new("open").arg(url).spawn();
 
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let result = Command::new("xdg-open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let result = Command::new("xdg-open").arg(url).spawn();
 
-        #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
-        let result: Result<std::process::Child, std::io::Error> = Err(
-            std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "Unsupported operating system",
-            ),
-        );
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    let result: Result<std::process::Child, std::io::Error> = Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "Unsupported operating system",
+    ));
 
-        result
-            .map(|_| ())
-            .map_err(|error| format!("Could not open Steam login in the browser: {error}"))
+    result
+        .map(|_| ())
+        .map_err(|error| format!("Could not open Steam login in the browser: {error}"))
 }
 
 fn write_browser_response(stream: &mut TcpStream, status: &str, body: &str) {
-        let response = format!(
+    let response = format!(
             "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
-        let _ = stream.write_all(response.as_bytes());
+    let _ = stream.write_all(response.as_bytes());
 }
 
 fn read_openid_callback(listener: TcpListener) -> Result<HashMap<String, String>, String> {
-        let (mut stream, _) = listener
-            .accept()
-            .map_err(|error| format!("Could not receive Steam login callback: {error}"))?;
+    let (mut stream, _) = listener
+        .accept()
+        .map_err(|error| format!("Could not receive Steam login callback: {error}"))?;
 
-        let mut buffer = [0_u8; 16 * 1024];
-        let bytes_read = stream
-            .read(&mut buffer)
-            .map_err(|error| format!("Could not read Steam login callback: {error}"))?;
-        let request = String::from_utf8_lossy(&buffer[..bytes_read]);
-        let request_target = request
-            .lines()
-            .next()
-            .and_then(|line| line.split_whitespace().nth(1))
-            .ok_or_else(|| "Invalid Steam login callback".to_string())?;
+    let mut buffer = [0_u8; 16 * 1024];
+    let bytes_read = stream
+        .read(&mut buffer)
+        .map_err(|error| format!("Could not read Steam login callback: {error}"))?;
+    let request = String::from_utf8_lossy(&buffer[..bytes_read]);
+    let request_target = request
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .ok_or_else(|| "Invalid Steam login callback".to_string())?;
 
-        let callback_url = reqwest::Url::parse(&format!("http://127.0.0.1{request_target}"))
-            .map_err(|error| format!("Invalid Steam login callback URL: {error}"))?;
+    let callback_url = reqwest::Url::parse(&format!("http://127.0.0.1{request_target}"))
+        .map_err(|error| format!("Invalid Steam login callback URL: {error}"))?;
 
-        if callback_url.path() != "/steam/callback" {
-            write_browser_response(
-                &mut stream,
-                "400 Bad Request",
-                "Invalid Dragon Launcher callback.",
-            );
-            return Err("Invalid Steam login callback path".to_string());
-        }
-
-        let parameters = callback_url
-            .query_pairs()
-            .map(|(key, value)| (key.into_owned(), value.into_owned()))
-            .collect();
-
+    if callback_url.path() != "/steam/callback" {
         write_browser_response(
             &mut stream,
-            "200 OK",
-            "Steam login received. You can close this browser window.",
+            "400 Bad Request",
+            "Invalid Dragon Launcher callback.",
         );
+        return Err("Invalid Steam login callback path".to_string());
+    }
 
-        Ok(parameters)
+    let parameters = callback_url
+        .query_pairs()
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect();
+
+    write_browser_response(
+        &mut stream,
+        "200 OK",
+        "Steam login received. You can close this browser window.",
+    );
+
+    Ok(parameters)
 }
 
 async fn verify_openid_callback(
-        parameters: HashMap<String, String>,
-        expected_return_to: &str,
+    parameters: HashMap<String, String>,
+    expected_return_to: &str,
 ) -> Result<String, String> {
-        if parameters.get("openid.mode").map(String::as_str) != Some("id_res") {
-            return Err("Steam login was cancelled or rejected".to_string());
-        }
+    if parameters.get("openid.mode").map(String::as_str) != Some("id_res") {
+        return Err("Steam login was cancelled or rejected".to_string());
+    }
 
-        if parameters.get("openid.return_to").map(String::as_str) != Some(expected_return_to) {
-            return Err("Steam returned an unexpected login callback".to_string());
-        }
+    if parameters.get("openid.return_to").map(String::as_str) != Some(expected_return_to) {
+        return Err("Steam returned an unexpected login callback".to_string());
+    }
 
-        let claimed_identifier = parameters
-            .get("openid.claimed_id")
-            .ok_or_else(|| "Steam did not return an account identifier".to_string())?;
-        let steam_id = claimed_identifier
-            .strip_prefix("https://steamcommunity.com/openid/id/")
-            .ok_or_else(|| "Steam returned an invalid account identifier".to_string())?
-            .to_string();
-        validate_steam_id(&steam_id)?;
+    let claimed_identifier = parameters
+        .get("openid.claimed_id")
+        .ok_or_else(|| "Steam did not return an account identifier".to_string())?;
+    let steam_id = claimed_identifier
+        .strip_prefix("https://steamcommunity.com/openid/id/")
+        .ok_or_else(|| "Steam returned an invalid account identifier".to_string())?
+        .to_string();
+    validate_steam_id(&steam_id)?;
 
-        let mut verification_parameters = parameters
-            .into_iter()
-            .collect::<Vec<(String, String)>>();
-        verification_parameters.push((
-            "openid.mode".to_string(),
-            "check_authentication".to_string(),
+    let mut verification_parameters = parameters.into_iter().collect::<Vec<(String, String)>>();
+    verification_parameters.push((
+        "openid.mode".to_string(),
+        "check_authentication".to_string(),
+    ));
+
+    let response = Client::new()
+        .post(STEAM_OPENID_URL)
+        .form(&verification_parameters)
+        .send()
+        .await
+        .map_err(|error| format!("Could not verify Steam login: {error}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "Steam OpenID verification failed with status {}",
+            response.status()
         ));
+    }
 
-        let response = Client::new()
-            .post(STEAM_OPENID_URL)
-            .form(&verification_parameters)
-            .send()
-            .await
-            .map_err(|error| format!("Could not verify Steam login: {error}"))?;
+    let response_body = response
+        .text()
+        .await
+        .map_err(|error| format!("Could not read Steam login verification: {error}"))?;
 
-        if !response.status().is_success() {
-            return Err(format!(
-                "Steam OpenID verification failed with status {}",
-                response.status()
-            ));
-        }
+    if !response_body.contains("is_valid:true") {
+        return Err("Steam OpenID verification was rejected".to_string());
+    }
 
-        let response_body = response
-            .text()
-            .await
-            .map_err(|error| format!("Could not read Steam login verification: {error}"))?;
-
-        if !response_body.contains("is_valid:true") {
-            return Err("Steam OpenID verification was rejected".to_string());
-        }
-
-        Ok(steam_id)
+    Ok(steam_id)
 }
 
 pub async fn login_with_steam() -> Result<String, String> {
-        let listener = TcpListener::bind("127.0.0.1:0")
-            .map_err(|error| format!("Could not start local Steam login callback: {error}"))?;
-        let port = listener
-            .local_addr()
-            .map_err(|error| format!("Could not determine local Steam callback port: {error}"))?
-            .port();
-        let return_to = format!("http://127.0.0.1:{port}/steam/callback");
-        let mut login_url = reqwest::Url::parse(STEAM_OPENID_URL)
-            .map_err(|error| format!("Could not build Steam login URL: {error}"))?;
-        login_url
-            .query_pairs_mut()
-            .append_pair("openid.ns", "http://specs.openid.net/auth/2.0")
-            .append_pair("openid.mode", "checkid_setup")
-            .append_pair(
-                "openid.identity",
-                "http://specs.openid.net/auth/2.0/identifier_select",
-            )
-            .append_pair(
-                "openid.claimed_id",
-                "http://specs.openid.net/auth/2.0/identifier_select",
-            )
-            .append_pair("openid.return_to", &return_to)
-            .append_pair("openid.realm", &format!("http://127.0.0.1:{port}"));
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|error| format!("Could not start local Steam login callback: {error}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|error| format!("Could not determine local Steam callback port: {error}"))?
+        .port();
+    let return_to = format!("http://127.0.0.1:{port}/steam/callback");
+    let mut login_url = reqwest::Url::parse(STEAM_OPENID_URL)
+        .map_err(|error| format!("Could not build Steam login URL: {error}"))?;
+    login_url
+        .query_pairs_mut()
+        .append_pair("openid.ns", "http://specs.openid.net/auth/2.0")
+        .append_pair("openid.mode", "checkid_setup")
+        .append_pair(
+            "openid.identity",
+            "http://specs.openid.net/auth/2.0/identifier_select",
+        )
+        .append_pair(
+            "openid.claimed_id",
+            "http://specs.openid.net/auth/2.0/identifier_select",
+        )
+        .append_pair("openid.return_to", &return_to)
+        .append_pair("openid.realm", &format!("http://127.0.0.1:{port}"));
 
-        open_browser(login_url.as_str())?;
+    open_browser(login_url.as_str())?;
 
     let parameters = tokio::task::spawn_blocking(move || read_openid_callback(listener))
         .await
@@ -587,7 +582,10 @@ async fn get_json<T: for<'de> Deserialize<'de>>(
         .map_err(|error| format!("Steam request failed: {error}"))?;
 
     if !response.status().is_success() {
-        return Err(format!("External Steam request failed with status {}", response.status()));
+        return Err(format!(
+            "External Steam request failed with status {}",
+            response.status()
+        ));
     }
 
     response
@@ -603,15 +601,13 @@ pub async fn get_owned_games(api_key: &str, steam_id: &str) -> Result<Vec<Game>,
     let client = Client::new();
     let response: OwnedGamesResponse = get_json(
         &client,
-        client
-            .get(STEAM_OWNED_GAMES_URL)
-            .query(&[
-                ("key", api_key),
-                ("steamid", steam_id),
-                ("include_appinfo", "true"),
-                ("include_played_free_games", "true"),
-                ("format", "json"),
-            ]),
+        client.get(STEAM_OWNED_GAMES_URL).query(&[
+            ("key", api_key),
+            ("steamid", steam_id),
+            ("include_appinfo", "true"),
+            ("include_played_free_games", "true"),
+            ("format", "json"),
+        ]),
     )
     .await?;
 
@@ -645,10 +641,7 @@ pub async fn get_game_details(app_id: u32) -> Result<Value, String> {
         &client,
         client
             .get(STEAM_APP_DETAILS_URL)
-            .query(&[
-                ("appids", app_id.to_string()),
-                ("l", "english".to_string()),
-            ]),
+            .query(&[("appids", app_id.to_string()), ("l", "english".to_string())]),
     )
     .await?;
 
@@ -723,13 +716,18 @@ fn cache_local_asset(
         .map(|path| path.map(|path| path.to_string_lossy().into_owned()))
 }
 
-type Type = Result<(Option<String>, Option<String>, Option<String>, Option<String>, Option<String>), String>;
+type Type = Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    String,
+>;
 
-fn local_steam_assets(
-    app_id: u32,
-    cache_root: &Path,
-) -> Type
-{
+fn local_steam_assets(app_id: u32, cache_root: &Path) -> Type {
     let Some(paths) = discover_steam_paths() else {
         return Ok((None, None, None, None, None));
     };
@@ -765,17 +763,13 @@ pub async fn get_assets(
         "gog" => "gog",
         _ => "steam",
     };
-    let (mut capsule, header, mut hero, mut logo, mut icon) =
-        if lookup_platform == "steam" {
-            local_steam_assets(app_id, cache_root)?
-        } else {
-            (None, None, None, None, None)
-        };
-    let has_local_asset = capsule.is_some()
-        || header.is_some()
-        || hero.is_some()
-        || logo.is_some()
-        || icon.is_some();
+    let (mut capsule, header, mut hero, mut logo, mut icon) = if lookup_platform == "steam" {
+        local_steam_assets(app_id, cache_root)?
+    } else {
+        (None, None, None, None, None)
+    };
+    let has_local_asset =
+        capsule.is_some() || header.is_some() || hero.is_some() || logo.is_some() || icon.is_some();
 
     if has_external_fallback
         && (capsule.is_none() || hero.is_none() || logo.is_none() || icon.is_none())
@@ -807,36 +801,24 @@ pub async fn get_assets(
 
             if let Some(game_id) = game_id {
                 if capsule.is_none() {
-                    capsule = get_steamgriddb_asset(
-                        &client,
-                        &format!("/grids/game/{game_id}"),
-                        api_key,
-                    )
-                    .await?;
+                    capsule =
+                        get_steamgriddb_asset(&client, &format!("/grids/game/{game_id}"), api_key)
+                            .await?;
                 }
                 if hero.is_none() {
-                    hero = get_steamgriddb_asset(
-                        &client,
-                        &format!("/heroes/game/{game_id}"),
-                        api_key,
-                    )
-                    .await?;
+                    hero =
+                        get_steamgriddb_asset(&client, &format!("/heroes/game/{game_id}"), api_key)
+                            .await?;
                 }
                 if logo.is_none() {
-                    logo = get_steamgriddb_asset(
-                        &client,
-                        &format!("/logos/game/{game_id}"),
-                        api_key,
-                    )
-                    .await?;
+                    logo =
+                        get_steamgriddb_asset(&client, &format!("/logos/game/{game_id}"), api_key)
+                            .await?;
                 }
                 if icon.is_none() {
-                    icon = get_steamgriddb_asset(
-                        &client,
-                        &format!("/icons/game/{game_id}"),
-                        api_key,
-                    )
-                    .await?;
+                    icon =
+                        get_steamgriddb_asset(&client, &format!("/icons/game/{game_id}"), api_key)
+                            .await?;
                 }
             }
         }
@@ -879,14 +861,12 @@ async fn get_player_achievements_raw(
 ) -> Result<PlayerAchievementsResponse, String> {
     get_json(
         client,
-        client
-            .get(STEAM_PLAYER_ACHIEVEMENTS_URL)
-            .query(&[
-                ("key", api_key.to_string()),
-                ("steamid", steam_id.to_string()),
-                ("appid", app_id.to_string()),
-                ("l", "en".to_string()),
-            ]),
+        client.get(STEAM_PLAYER_ACHIEVEMENTS_URL).query(&[
+            ("key", api_key.to_string()),
+            ("steamid", steam_id.to_string()),
+            ("appid", app_id.to_string()),
+            ("l", "en".to_string()),
+        ]),
     )
     .await
 }
@@ -898,13 +878,11 @@ async fn get_schema(
 ) -> Result<Option<SchemaGame>, String> {
     let response: SchemaResponse = get_json(
         client,
-        client
-            .get(STEAM_SCHEMA_FOR_GAME_URL)
-            .query(&[
-                ("key", api_key.to_string()),
-                ("appid", app_id.to_string()),
-                ("l", "en".to_string()),
-            ]),
+        client.get(STEAM_SCHEMA_FOR_GAME_URL).query(&[
+            ("key", api_key.to_string()),
+            ("appid", app_id.to_string()),
+            ("l", "en".to_string()),
+        ]),
     )
     .await?;
 
@@ -1068,8 +1046,7 @@ mod tests {
             </div>
         "#;
 
-        let achievements =
-            parse_community_achievements(html, 123).expect("valid achievement HTML");
+        let achievements = parse_community_achievements(html, 123).expect("valid achievement HTML");
 
         assert_eq!(achievements.len(), 1);
         assert_eq!(achievements[0].name, "First achievement");
@@ -1083,8 +1060,7 @@ mod tests {
 
     #[test]
     fn returns_no_achievements_without_achievement_rows() {
-        let error =
-            parse_community_achievements("<html><body>No achievements</body></html>", 123)
+        let error = parse_community_achievements("<html><body>No achievements</body></html>", 123)
             .expect("selector parsing should succeed");
 
         assert!(error.is_empty());
@@ -1140,9 +1116,8 @@ pub async fn get_player_achievements_batch(
         };
         let api_key = api_key.to_owned();
         let steam_id = steam_id.to_owned();
-        active_tasks.spawn(async move {
-            get_player_achievements(app_id, &api_key, &steam_id).await
-        });
+        active_tasks
+            .spawn(async move { get_player_achievements(app_id, &api_key, &steam_id).await });
     }
 
     while let Some(task_result) = active_tasks.join_next().await {
@@ -1163,9 +1138,8 @@ pub async fn get_player_achievements_batch(
         if let Some(app_id) = pending_app_ids.next() {
             let api_key = api_key.to_owned();
             let steam_id = steam_id.to_owned();
-            active_tasks.spawn(async move {
-                get_player_achievements(app_id, &api_key, &steam_id).await
-            });
+            active_tasks
+                .spawn(async move { get_player_achievements(app_id, &api_key, &steam_id).await });
         }
     }
 
