@@ -133,7 +133,7 @@ body {
     padding: 1rem;
     color: #fff;
     background-color: #0000006f;
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #ff440000;
+    box-shadow: 0 0 0 2px #ffffff75, 0 0 0 4px #ff440000;
     border: none;
     border-radius: 100px;
     cursor: pointer;
@@ -141,8 +141,25 @@ body {
     font-weight: 500;
 }
 
+.secondary-button {
+    border: 0;
+    border-radius: 15px;
+    background: #4f4f4f;
+    color: white;
+    padding: 0.7rem 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 200ms ease;
+    margin: 0.5rem;
+}
+
+.secondary-button:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+}
+
 .button:hover {
-    box-shadow: 0 0 0 2px #ffffff, 0 1px 10px 8px #ffffff11;
+    box-shadow: 0 0 0 2px #ffffffaa, 0 1px 10px 8px #ffffff11;
     scale: 1.05;
 }
 

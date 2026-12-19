@@ -3,8 +3,8 @@
     left: 0;
     z-index: 0;
     rotate: -15deg;
-    mix-blend-mode: color-dodge;
+    mix-blend-mode: overlay;
     transform: translateY(560%) scale(1);
-    filter: brightness(0.4) grayscale(100%) opacity(1) drop-shadow(1px 1px 1px lightgray) drop-shadow(-1px -1px 1px lightgray) drop-shadow(-1px 1px 1px lightgray) drop-shadow(1px -1px 1px lightgray);
+    filter: brightness(1) opacity(1);
     animation: up-animation-ex 1s ease-out;
 }

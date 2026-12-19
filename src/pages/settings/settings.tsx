@@ -63,6 +63,15 @@ export default function Settings() {
     useState(false);
   const [localSteamId, setLocalSteamId] = useState<string | null>(null);
 
+  const sections = [
+    "window-settings",
+    "audio-settings",
+    "external-platforms-settings",
+    "local-storage-settings",
+    "system-settings",
+    "account-settings",
+  ];
+
   useEffect(() => {
     let cancelled = false;
 
@@ -248,6 +257,30 @@ export default function Settings() {
     }
   };
 
+  const handleToggleSection = (sectionId: string, buttonId: string) => {
+    sections.forEach((id) => {
+      const section = document.getElementById(id);
+      if (section) {
+        section.classList.add("hidden");
+      }
+    });
+    const section = document.getElementById(sectionId);
+    if (section) {
+      section.classList.remove("hidden");
+    }
+
+    sections.forEach((id) => {
+      const btn = document.getElementById(`btn-${id}`);
+      if (btn) {
+        btn.classList.remove("active");
+      }
+    });
+    const button = document.getElementById(buttonId);
+    if (button) {
+      button.classList.add("active");
+    }
+  };
+
   return (
     <main className="settings-page">
       <header className="settings-header">
@@ -258,32 +291,78 @@ export default function Settings() {
 
         <button
           type="button"
-          className="settings-back"
+          className="button return-button"
           onClick={() => navigate("/library")}
         >
-          Volver
+          <span className="material-symbols-outlined">arrow_back</span>
         </button>
       </header>
 
       <section className="settings-select">
-        <button className="select-button">Resolución</button>
-        <button className="select-button">Audio</button>
-        <button className="select-button">Plataformas externas</button>
-        <button className="select-button">Almacenamiento</button>
-        <button className="select-button">Cuenta</button>
         <button
-          type="button"
-          className="settings-inline-button settings-inline-button--danger"
-          onClick={() => {
-            void handleCloseApp();
-          }}
+          onClick={() =>
+            handleToggleSection("window-settings", "btn-window-settings")
+          }
+          id="btn-window-settings"
+          className="select-button active"
         >
-          Cerrar aplicación
+          Resolución
+        </button>
+        <button
+          onClick={() =>
+            handleToggleSection("audio-settings", "btn-audio-settings")
+          }
+          id="btn-audio-settings"
+          className="select-button"
+        >
+          Audio
+        </button>
+        <button
+          onClick={() =>
+            handleToggleSection(
+              "external-platforms-settings",
+              "btn-external-platforms-settings",
+            )
+          }
+          id="btn-external-platforms-settings"
+          className="select-button"
+        >
+          Plataformas externas
+        </button>
+        <button
+          onClick={() =>
+            handleToggleSection(
+              "local-storage-settings",
+              "btn-local-storage-settings",
+            )
+          }
+          id="btn-local-storage-settings"
+          className="select-button"
+        >
+          Almacenamiento
+        </button>
+        <button
+          onClick={() =>
+            handleToggleSection("account-settings", "btn-account-settings")
+          }
+          id="btn-account-settings"
+          className="select-button"
+        >
+          Cuenta
+        </button>
+        <button
+          onClick={() =>
+            handleToggleSection("system-settings", "btn-system-settings")
+          }
+          id="btn-system-settings"
+          className="select-button"
+        >
+          Sistema
         </button>
       </section>
 
       <section className="settings-card">
-        <section className="settings-group">
+        <section id="window-settings" className="settings-group">
           <h2>Ventana</h2>
 
           <label htmlFor="window-mode">Modo de ventana</label>
@@ -295,7 +374,11 @@ export default function Settings() {
             }
           >
             {WINDOW_MODES.map((mode) => (
-              <option key={mode.value} value={mode.value}>
+              <option
+                className="settings-option"
+                key={mode.value}
+                value={mode.value}
+              >
                 {mode.label}
               </option>
             ))}
@@ -318,13 +401,14 @@ export default function Settings() {
           </select>
         </section>
 
-        <section className="settings-group">
+        <section id="audio-settings" className="settings-group hidden">
           <h2>Audio</h2>
 
           <label htmlFor="audio-volume">
             Volumen general: {Math.round(audioVolume * 100)}%
           </label>
           <input
+            className="settings-slider"
             id="audio-volume"
             type="range"
             min="0"
@@ -337,20 +421,23 @@ export default function Settings() {
 
           <button
             type="button"
-            className="settings-inline-button"
+            className="secondary-button"
             onClick={() => setAudioMuted(!audioMuted)}
           >
             {audioMuted ? "Activar sonido" : "Silenciar"}
           </button>
         </section>
 
-        <section className="settings-group">
+        <section
+          id="external-platforms-settings"
+          className="settings-group hidden"
+        >
           <h2>Plataformas externas</h2>
           <p>{steamStatusLabel}</p>
           <div className="settings-actions-row">
             <button
               type="button"
-              className="settings-inline-button"
+              className="secondary-button"
               onClick={() => {
                 void handleSteamToggle();
               }}
@@ -362,7 +449,7 @@ export default function Settings() {
 
             <button
               type="button"
-              className="settings-inline-button"
+              className="secondary-button"
               disabled={!user?.steamId && !localSteamId}
               onClick={handleVisitSteamProfile}
             >
@@ -395,7 +482,7 @@ export default function Settings() {
           </p>
           <button
             type="button"
-            className="settings-inline-button"
+            className="secondary-button"
             onClick={() => {
               void handleSaveSteamCredentials();
             }}
@@ -411,7 +498,7 @@ export default function Settings() {
           ) : null}
         </section>
 
-        <section className="settings-group">
+        <section id="local-storage-settings" className="settings-group hidden">
           <h2>Almacenamiento local</h2>
           <p>
             Elimina imagenes en cache y datos temporales locales para forzar una
@@ -420,7 +507,7 @@ export default function Settings() {
           <div className="settings-actions-row">
             <button
               type="button"
-              className="settings-inline-button settings-inline-button--warning"
+              className="secondary-button"
               onClick={() => {
                 void handleClearCache();
               }}
@@ -430,13 +517,16 @@ export default function Settings() {
           </div>
         </section>
 
-        <section className="settings-group settings-group--danger">
+        <section
+          id="account-settings"
+          className="settings-group settings-group--danger hidden"
+        >
           <h2>Cuenta</h2>
           <div className="settings-actions-row">
             {user ? (
               <button
                 type="button"
-                className="settings-inline-button settings-inline-button--danger"
+                className="secondary-button"
                 onClick={handleLogout}
               >
                 Cerrar sesión
@@ -444,7 +534,7 @@ export default function Settings() {
             ) : (
               <button
                 type="button"
-                className="settings-inline-button"
+                className="secondary-button"
                 onClick={() => navigate("/login")}
               >
                 Iniciar sesión
@@ -457,6 +547,18 @@ export default function Settings() {
               escritorio.
             </p>
           ) : null}
+        </section>
+        <section id="system-settings" className="settings-group hidden">
+          <h2>Sistema</h2>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => {
+              void handleCloseApp();
+            }}
+          >
+            Cerrar aplicación
+          </button>
         </section>
       </section>
 
