@@ -70,6 +70,7 @@
     flex-direction: column;
     align-items: center;
     position: relative;
+    filter: brightness(85%);
     gap: 0.5rem;
     width: 200px;
     height: fit-content;
@@ -77,8 +78,8 @@
     min-width: 200px;
     background-color: #0000006f;
     border-radius: 10px;
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #ff440000;
-    transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out, outline 0.2s ease-in-out;
+    box-shadow: 0 0 0 2px #ffffff75, 0 0 0 4px #ff440000;
+    transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out, outline 0.2s ease-in-out, filter 0.2s ease-in-out;
     margin-bottom: 1rem;
     cursor: pointer;
     overflow: hidden;
@@ -99,6 +100,7 @@
 .game-card.selected,
 .game-card:hover {
     box-shadow: 0 0 0 2px #ffffff, 0 0 5px 4px rgba(255, 255, 255, 0.35);
+    filter: brightness(100%);
     transform: scale(1.05);
 }
 

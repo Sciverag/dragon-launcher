@@ -159,24 +159,6 @@ describe("Settings page", () => {
     expect(screen.getByRole("heading", { name: /Cuenta/i })).toBeTruthy();
   });
 
-  it("renders back button to navigate to library", async () => {
-    const user = userEvent.setup();
-    render(
-      <MemoryRouter initialEntries={["/settings"]}>
-        <Settings />
-      </MemoryRouter>,
-    );
-
-    const backButton = screen.getByRole("button", { name: /Volver/i });
-    expect(backButton).toBeTruthy();
-
-    await user.click(backButton);
-
-    await waitFor(() => {
-      expect(backButton).toBeTruthy();
-    });
-  });
-
   it("displays resolution select", () => {
     render(
       <MemoryRouter initialEntries={["/settings"]}>

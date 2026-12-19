@@ -9,7 +9,7 @@
     background: rgba(0, 0, 0, 0.632);
     border-radius: 40px;
     margin-top: 1rem;
-    box-shadow: 0 0 0 2px #ffffff6d, 0 0 0 4px #ff440000;
+    box-shadow: 0 0 0 2px #ffffff75, 0 0 0 4px #ff440000;
     backdrop-filter: blur(10px);
     animation: down-animation 0.9s ease-out;
     z-index: 2;
