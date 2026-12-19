@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { check } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { useAuthStore } from "./stores/authStore";
 import Library from "./pages/library/library";
@@ -11,6 +13,36 @@ import Profile from "./pages/profile/profile";
 import GamesXp from "./pages/profile/GamesXp/gamesXp";
 import Settings from "./pages/settings/settings";
 import { applyInitialWindowSettings } from "./services/windowSettingsService";
+
+async function checkForUpdates() {
+  try {
+    const update = await check();
+
+    if (update) {
+      console.log(`Update available: ${update.version}`);
+
+      await update.downloadAndInstall((event) => {
+        switch (event.event) {
+          case "Started":
+            console.log(`Downloading ${event.data.contentLength} bytes...`);
+            break;
+          case "Progress":
+            console.log(
+              `Downloaded chunk of ${event.data.chunkLength} bytes...`,
+            );
+            break;
+          case "Finished":
+            console.log(`Update finished downloading.`);
+            break;
+        }
+      });
+
+      await relaunch();
+    }
+  } catch (error) {
+    console.error("Failed to check for updates:", error);
+  }
+}
 
 function App() {
   const location = useLocation();
@@ -28,6 +60,10 @@ function App() {
       setHasVisitedLibrary(true);
     }
   }, [isLibraryRoute]);
+
+  useEffect(() => {
+    void checkForUpdates();
+  }, []);
 
   useEffect(() => {
     void applyInitialWindowSettings().catch((error) => {

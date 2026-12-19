@@ -1,4 +1,6 @@
 name: Publish Release
+permissions:
+  contents: write
 
 on:
   push:
@@ -59,10 +61,10 @@ jobs:
 
       - name: install frontend dependencies
         run: |
-          if [ -f "pnpm-lock.yaml" ]; then npm install -g pnpm && pnpm install --ignore-scripts;
-          elif [ -f "yarn.lock" ]; then yarn install --ignore-scripts;
-          elif [ -f "bun.lockb" ]; then npm install -g bun && bun install --ignore-scripts;
-          else npm ci --ignore-scripts; fi
+          if [ -f "pnpm-lock.yaml" ]; then npm install -g pnpm && pnpm install;
+          elif [ -f "yarn.lock" ]; then yarn install;
+          elif [ -f "bun.lockb" ]; then npm install -g bun && bun install;
+          else npm ci; fi
         shell: bash
 
       - name: generate changelog from commit titles
@@ -90,7 +92,7 @@ jobs:
           CLEAN_VERSION="${{ needs.generate-tag.outputs.tag_name }}"
           sed -i -E "0,/^version = \".*\"/s//version = \"$CLEAN_VERSION\"/" src-tauri/Cargo.toml
           if [ -f "src-tauri/tauri.conf.json" ]; then
-            sed -i -E "s/\"version\": \"[^\"]*\"/\"version\": \"$CLEAN_VERSION\"/" src-tauri/tauri.conf.json
+            node -e "const fs = require('fs'); const f = 'src-tauri/tauri.conf.json'; const d = JSON.parse(fs.readFileSync(f)); d.version = '$CLEAN_VERSION'; fs.writeFileSync(f, JSON.stringify(d, null, 2));"
           fi
         shell: bash
 
@@ -98,6 +100,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: "${{ needs.generate-tag.outputs.tag_name }}"
           releaseName: "App ${{ needs.generate-tag.outputs.tag_name }}"
@@ -105,3 +109,5 @@ jobs:
             ## Changelog
             ${{ steps.changelog.outputs.release_changelog }}
           prerelease: false
+          releaseDraft: false
+          includeUpdaterJson: true

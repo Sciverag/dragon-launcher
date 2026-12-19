@@ -1,6 +1,6 @@
-use std::fs;
-use serde::Serialize;
 use super::assets::discover_steam_paths;
+use serde::Serialize;
+use std::fs;
 
 #[derive(Serialize)]
 pub struct Game {

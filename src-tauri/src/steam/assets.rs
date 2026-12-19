@@ -97,18 +97,9 @@ fn steam_install_path() -> Option<PathBuf> {
         use winreg::RegKey;
 
         for (hive, key_path) in [
-            (
-                HKEY_CURRENT_USER,
-                "Software\\Valve\\Steam",
-            ),
-            (
-                HKEY_LOCAL_MACHINE,
-                "SOFTWARE\\WOW6432Node\\Valve\\Steam",
-            ),
-            (
-                HKEY_LOCAL_MACHINE,
-                "SOFTWARE\\Valve\\Steam",
-            ),
+            (HKEY_CURRENT_USER, "Software\\Valve\\Steam"),
+            (HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\Valve\\Steam"),
+            (HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam"),
         ] {
             let key = RegKey::predef(hive).open_subkey(key_path).ok();
             if let Some(path) = key
@@ -186,11 +177,7 @@ fn find_custom_asset(root: &Path, app_id: u32, kind: AssetKind) -> Option<PathBu
         }
     }
 
-    candidates.sort_by(|left, right| {
-        left.0
-            .cmp(&right.0)
-            .then_with(|| left.1.cmp(&right.1))
-    });
+    candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
     candidates.into_iter().next().map(|(_, path)| path)
 }
 
@@ -204,7 +191,10 @@ fn find_library_cache_asset(root: &Path, app_id: u32, kind: AssetKind) -> Option
     collect_library_cache_candidates(&directory, kind, None, &mut candidates);
 
     candidates.sort_by(compare_candidates);
-    candidates.into_iter().next().map(|candidate| candidate.path)
+    candidates
+        .into_iter()
+        .next()
+        .map(|candidate| candidate.path)
 }
 
 fn collect_library_cache_candidates(
@@ -233,9 +223,7 @@ fn collect_library_cache_candidates(
             (Some(AssetKind::Logo), AssetKind::Logo)
             | (Some(AssetKind::Capsule), AssetKind::Capsule)
             | (Some(AssetKind::Header), AssetKind::Header)
-            | (Some(AssetKind::Hero), AssetKind::Hero) => {
-                classify_candidate_with_hint(&path, kind)
-            }
+            | (Some(AssetKind::Hero), AssetKind::Hero) => classify_candidate_with_hint(&path, kind),
             (Some(_), AssetKind::Icon) => None,
             _ => classify_candidate(&path, kind),
         };
@@ -329,13 +317,23 @@ fn classify_candidate_with_hint_inner(
             if !explicit_directory && (!name.contains("logo") || !has_alpha_channel(path)) {
                 return None;
             }
-            (if explicit_directory { 400 } else { 300 }, 1.0, f64::MAX, (1, 1))
+            (
+                if explicit_directory { 400 } else { 300 },
+                1.0,
+                f64::MAX,
+                (1, 1),
+            )
         }
         AssetKind::Icon => {
             if !explicit_directory && !name.contains("icon") && !name.contains("emblem") {
                 return None;
             }
-            (if explicit_directory { 400 } else { 300 }, 1.0, f64::MAX, (1, 1))
+            (
+                if explicit_directory { 400 } else { 300 },
+                1.0,
+                f64::MAX,
+                (1, 1),
+            )
         }
     };
 
@@ -406,9 +404,7 @@ fn has_alpha_channel(path: &Path) -> bool {
         return false;
     };
 
-    bytes.len() > 25
-        && bytes.starts_with(b"\x89PNG\r\n\x1a\n")
-        && matches!(bytes[25], 4 | 6)
+    bytes.len() > 25 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") && matches!(bytes[25], 4 | 6)
 }
 
 #[cfg(test)]
