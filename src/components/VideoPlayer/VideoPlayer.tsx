@@ -261,15 +261,19 @@ export default function VideoPlayer({
     const handlePlay = () => setIsPlaying(true);
     const handlePause = () => setIsPlaying(false);
 
-    if (Hls.isSupported()) {
-      return setupHlsStream(video, videoUrl, handlePlay, handlePause);
-    }
+    const cleanupStream = Hls.isSupported()
+      ? setupHlsStream(video, videoUrl, handlePlay, handlePause)
+      : setupNativeStream(video, videoUrl, handlePlay, handlePause);
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      return setupNativeStream(video, videoUrl, handlePlay, handlePause);
-    }
-
-    return setupNativeStream(video, videoUrl, handlePlay, handlePause);
+    return () => {
+      video.pause();
+      cleanupStream();
+      video.querySelectorAll("source").forEach((source) => {
+        source.removeAttribute("src");
+      });
+      video.removeAttribute("src");
+      video.load();
+    };
   }, [videoUrl, setupHlsStream, setupNativeStream]);
 
   const handlePlayPause = useCallback(() => {
