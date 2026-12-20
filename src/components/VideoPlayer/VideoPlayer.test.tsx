@@ -55,6 +55,7 @@ describe("VideoPlayer", () => {
 
     HTMLVideoElement.prototype.play = vi.fn(() => Promise.resolve());
     HTMLVideoElement.prototype.pause = vi.fn();
+    HTMLVideoElement.prototype.load = vi.fn();
     vi.clearAllMocks();
   });
 
@@ -698,6 +699,28 @@ describe("VideoPlayer", () => {
     unmount();
 
     expect(removeEventListenerSpy).toHaveBeenCalled();
+  });
+
+  it("pauses and releases the video resource when component unmounts", () => {
+    const { container, unmount } = render(
+      <VideoPlayer
+        videoUrl="https://example.com/stream.m3u8"
+        videoPoster="poster.jpg"
+        gameBackground="bg.jpg"
+      />,
+    );
+
+    const video = container.querySelector("video") as HTMLVideoElement;
+    const source = video.querySelector("source") as HTMLSourceElement;
+    expect(video.getAttribute("src")).toContain("stream.m3u8");
+    expect(source.getAttribute("src")).toContain("stream.m3u8");
+
+    unmount();
+
+    expect(video.pause).toHaveBeenCalled();
+    expect(video.getAttribute("src")).toBeNull();
+    expect(source.getAttribute("src")).toBeNull();
+    expect(video.load).toHaveBeenCalled();
   });
 
   it("interpolates color based on animation step factor", async () => {
