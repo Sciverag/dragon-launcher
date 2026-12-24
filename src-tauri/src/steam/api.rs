@@ -1,4 +1,6 @@
-use super::assets::{copy_asset_to_cache, discover_steam_paths, resolve_local_assets, LocalAssets};
+use super::assets::{
+    cache_empty_asset, copy_asset_to_cache, discover_steam_paths, resolve_local_assets, LocalAssets,
+};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
@@ -685,12 +687,20 @@ fn local_steam_assets(app_id: u32, cache_root: &Path) -> Type {
         logo,
         icon,
     } = resolve_local_assets(&paths, app_id);
+    let cached_logo = match logo {
+        Some(path) => cache_local_asset(Some(path), cache_root, app_id, "logo")?,
+        None => Some(
+            cache_empty_asset(cache_root, app_id, "logo")?
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    };
 
     Ok((
         cache_local_asset(capsule, cache_root, app_id, "covers")?,
         cache_local_asset(header, cache_root, app_id, "headers")?,
         cache_local_asset(hero, cache_root, app_id, "background")?,
-        cache_local_asset(logo, cache_root, app_id, "logo")?,
+        cached_logo,
         cache_local_asset(icon, cache_root, app_id, "icon")?,
     ))
 }

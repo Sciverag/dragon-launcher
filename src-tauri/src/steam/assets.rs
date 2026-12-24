@@ -33,6 +33,8 @@ struct Candidate {
     score: i32,
 }
 
+const EMPTY_IMAGE_BYTES: &[u8] = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;";
+
 pub fn discover_steam_paths() -> Option<SteamPaths> {
     let root = steam_install_path()?;
     let mut libraries = vec![root.join("steamapps")];
@@ -64,6 +66,8 @@ pub fn resolve_local_assets(paths: &SteamPaths, app_id: u32) -> LocalAssets {
             .or_else(|| find_library_cache_asset(&paths.root, app_id, kind));
     }
 
+    assets.capsule = assets.capsule.or_else(|| assets.hero.clone());
+
     assets
 }
 
@@ -73,21 +77,46 @@ pub fn copy_asset_to_cache(
     app_id: u32,
     kind: &str,
 ) -> Result<PathBuf, String> {
-    let destination = cache_root
-        .join("images")
-        .join("Steam")
-        .join(kind)
-        .join(format!("{app_id}.webp"));
-
-    let parent = destination
-        .parent()
-        .ok_or_else(|| "Could not determine Steam asset cache directory".to_string())?;
-    fs::create_dir_all(parent)
-        .map_err(|error| format!("Could not create Steam asset cache directory: {error}"))?;
+    let destination = asset_cache_path(cache_root, app_id, kind);
+    ensure_asset_cache_directory(&destination)?;
     fs::copy(source, &destination)
         .map_err(|error| format!("Could not cache Steam asset {}: {error}", source.display()))?;
 
     Ok(destination)
+}
+
+pub fn cache_empty_asset(
+    cache_root: &Path,
+    app_id: u32,
+    kind: &str,
+) -> Result<PathBuf, String> {
+    let destination = asset_cache_path(cache_root, app_id, kind);
+    ensure_asset_cache_directory(&destination)?;
+    fs::write(&destination, EMPTY_IMAGE_BYTES)
+        .map_err(|error| {
+            format!(
+                "Could not cache empty Steam asset {}: {error}",
+                destination.display()
+            )
+        })?;
+
+    Ok(destination)
+}
+
+fn asset_cache_path(cache_root: &Path, app_id: u32, kind: &str) -> PathBuf {
+    cache_root
+        .join("images")
+        .join("Steam")
+        .join(kind)
+        .join(format!("{app_id}.webp"))
+}
+
+fn ensure_asset_cache_directory(destination: &Path) -> Result<(), String> {
+    let parent = destination
+        .parent()
+        .ok_or_else(|| "Could not determine Steam asset cache directory".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create Steam asset cache directory: {error}"))
 }
 
 fn steam_install_path() -> Option<PathBuf> {
@@ -299,11 +328,16 @@ fn classify_candidate_with_hint_inner(
             (score, 920.0 / 430.0, 0.3, (400, 180))
         }
         AssetKind::Hero => {
-            if !explicit_directory && (name.contains("logo") || name.contains("header")) {
+            let is_named_library_hero = is_named_library_hero(&name);
+            if !explicit_directory
+                && (name.contains("logo") || name.contains("header") || name.contains("blur"))
+            {
                 return None;
             }
             let score = if explicit_directory {
                 400
+            } else if is_named_library_hero {
+                350
             } else if name.contains("hero") {
                 300
             } else if name.contains("1920x620") || name.contains("3840x1240") {
@@ -311,7 +345,11 @@ fn classify_candidate_with_hint_inner(
             } else {
                 100
             };
-            (score, 3840.0 / 1240.0, 0.35, (800, 250))
+            if is_named_library_hero && !explicit_directory {
+                (score, 3840.0 / 1240.0, f64::MAX, (200, 200))
+            } else {
+                (score, 3840.0 / 1240.0, 0.35, (800, 250))
+            }
         }
         AssetKind::Logo => {
             if !explicit_directory && (!name.contains("logo") || !has_alpha_channel(path)) {
@@ -365,6 +403,13 @@ fn classify_candidate_with_hint_inner(
 
 fn is_probable_root_icon_dimensions(width: f64, height: f64) -> bool {
     width == height && width > 0.0
+}
+
+fn is_named_library_hero(name: &str) -> bool {
+    Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| stem == "library_hero")
 }
 
 fn is_root_icon_candidate(name: &str, width: f64, height: f64) -> bool {
@@ -430,16 +475,76 @@ fn has_alpha_channel(path: &Path) -> bool {
         return false;
     };
 
-    bytes.len() > 25 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") && matches!(bytes[25], 4 | 6)
+    bytes.len() > 25
+        && bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        && matches!(bytes[25], 3 | 4 | 6)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         classify_candidate, is_probable_root_icon_dimensions, is_root_icon_candidate,
-        library_cache_asset_kind, matches_asset_shape, parse_library_paths, AssetKind,
+        library_cache_asset_kind, matches_asset_shape, parse_library_paths, resolve_local_assets,
+        AssetKind, SteamPaths,
     };
+    use std::fs;
     use std::path::Path;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temporary_library_cache() -> (std::path::PathBuf, std::path::PathBuf) {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock must be after Unix epoch")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "dragon-launcher-steam-assets-{}-{unique}",
+            std::process::id()
+        ));
+        let cache = root
+            .join("appcache")
+            .join("librarycache")
+            .join("123");
+        fs::create_dir_all(&cache).expect("temporary cache directory should be created");
+        (root, cache)
+    }
+
+    fn write_png_header(path: &Path, width: u32, height: u32, color_type: u8) {
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut ihdr = b"IHDR".to_vec();
+        ihdr.extend_from_slice(&width.to_be_bytes());
+        ihdr.extend_from_slice(&height.to_be_bytes());
+        ihdr.extend_from_slice(&[8, color_type, 0, 0, 0]);
+        bytes.extend_from_slice(&(ihdr.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(&ihdr);
+        bytes.extend_from_slice(&png_crc32(&ihdr).to_be_bytes());
+        fs::write(path, bytes).expect("temporary PNG should be written");
+    }
+
+    fn png_crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffff;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    fn steam_paths(root: &Path) -> SteamPaths {
+        SteamPaths {
+            root: root.to_path_buf(),
+            libraries: Vec::new(),
+        }
+    }
+
+    fn remove_temporary_cache(root: &Path) {
+        fs::remove_dir_all(root).expect("temporary cache should be removed");
+    }
 
     #[test]
     fn parses_steam_library_paths() {
@@ -480,6 +585,60 @@ mod tests {
             0.35,
             (800, 250),
         ));
+    }
+
+    #[test]
+    fn resolves_named_root_hero_with_nonstandard_dimensions() {
+        let (root, cache) = temporary_library_cache();
+        let hero = cache.join("library_hero.png");
+        write_png_header(&hero, 446, 334, 2);
+
+        let assets = resolve_local_assets(&steam_paths(&root), 123);
+
+        assert_eq!(assets.hero.as_deref(), Some(hero.as_path()));
+        assert_eq!(assets.capsule.as_deref(), Some(hero.as_path()));
+        remove_temporary_cache(&root);
+    }
+
+    #[test]
+    fn ignores_blurred_root_hero() {
+        let (root, cache) = temporary_library_cache();
+        let blur = cache.join("library_hero_blur.png");
+        write_png_header(&blur, 192, 62, 2);
+
+        let assets = resolve_local_assets(&steam_paths(&root), 123);
+
+        assert!(assets.hero.is_none());
+        assert!(assets.capsule.is_none());
+        remove_temporary_cache(&root);
+    }
+
+    #[test]
+    fn accepts_indexed_png_logo() {
+        let (root, cache) = temporary_library_cache();
+        let logo = cache.join("logo.png");
+        write_png_header(&logo, 566, 228, 3);
+
+        let assets = resolve_local_assets(&steam_paths(&root), 123);
+
+        assert_eq!(assets.logo.as_deref(), Some(logo.as_path()));
+        remove_temporary_cache(&root);
+    }
+
+    #[test]
+    fn caches_a_transparent_placeholder_asset() {
+        let (root, _) = temporary_library_cache();
+        let path = super::cache_empty_asset(&root, 123, "logo")
+            .expect("empty asset should be cached successfully");
+
+        assert_eq!(
+            fs::read(&path)
+                .expect("cached empty asset should be readable")
+                .as_slice(),
+            super::EMPTY_IMAGE_BYTES
+        );
+
+        remove_temporary_cache(&root);
     }
 
     #[test]

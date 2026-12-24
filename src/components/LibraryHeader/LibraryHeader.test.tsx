@@ -47,6 +47,9 @@ describe("LibraryHeader", () => {
     const header = screen.getByRole("banner");
     expect(header).toBeTruthy();
     expect(header.classList.contains("library-header")).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Cambiar orientación" }),
+    ).not.toBeInTheDocument();
   });
 
   it("displays user avatar when logged in", () => {
@@ -99,52 +102,6 @@ describe("LibraryHeader", () => {
     expect(mockOnSearch).toHaveBeenCalledWith("test query");
   });
 
-  it("toggles orientation from list to grid", () => {
-    const mockOnOrientationChange = vi.fn();
-    render(
-      <LibraryHeader
-        currentOrientation="list"
-        onOrientationChange={mockOnOrientationChange}
-      />,
-    );
-
-    const orientationButton = screen.getByLabelText("Cambiar orientación");
-    fireEvent.click(orientationButton);
-
-    expect(mockOnOrientationChange).toHaveBeenCalledWith("grid");
-  });
-
-  it("toggles orientation from grid to list", () => {
-    const mockOnOrientationChange = vi.fn();
-    render(
-      <LibraryHeader
-        currentOrientation="grid"
-        onOrientationChange={mockOnOrientationChange}
-      />,
-    );
-
-    const orientationButton = screen.getByLabelText("Cambiar orientación");
-    fireEvent.click(orientationButton);
-
-    expect(mockOnOrientationChange).toHaveBeenCalledWith("list");
-  });
-
-  it("displays correct icon for grid orientation", () => {
-    render(<LibraryHeader currentOrientation="grid" />);
-    const icon = document.querySelector(
-      "button[aria-label='Cambiar orientación'] .material-symbols-outlined",
-    );
-    expect(icon?.textContent).toContain("menu");
-  });
-
-  it("displays correct icon for list orientation", () => {
-    render(<LibraryHeader currentOrientation="list" />);
-    const icon = document.querySelector(
-      "button[aria-label='Cambiar orientación'] .material-symbols-outlined",
-    );
-    expect(icon?.textContent).toContain("grid_view");
-  });
-
   it("toggles filter menu when filter button clicked", () => {
     render(<LibraryHeader />);
     const searchButton = screen.getByLabelText("Búsqueda");
@@ -173,14 +130,6 @@ describe("LibraryHeader", () => {
     expect(sortContainer?.hasAttribute("hidden")).toBe(false);
     fireEvent.click(sortButton);
     expect(sortContainer?.hasAttribute("hidden")).toBe(true);
-  });
-
-  it("renders with default orientation list", () => {
-    render(<LibraryHeader />);
-    const icon = document.querySelector(
-      "button[aria-label='Cambiar orientación'] .material-symbols-outlined",
-    );
-    expect(icon?.textContent).toContain("grid_view");
   });
 
   it("maintains search query state", () => {

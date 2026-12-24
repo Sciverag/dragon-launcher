@@ -13,6 +13,10 @@ import LibraryCard, {
   type TrackAssetDownload,
 } from "../LibraryCard/LibraryCard";
 import { ThemeContext } from "../../userContext";
+import { useLibraryStore } from "../../stores/libraryStore";
+
+const HORIZONTAL_GAME_LIMIT = 15;
+type OrientationCard = "grid" | "list";
 
 interface LibraryGamesProps {
   libraryOrientation: "grid" | "list";
@@ -34,16 +38,19 @@ export default function LibraryGames({
     logo: string;
   };
   const [selectedIndexState, setSelectedIndexState] = useState(0);
-  const [selectedGameId, setSelectedGameId] = useState<string | number | null>(
-    lastSelId,
-  );
+  const [selectedOrientationCard, setSelectedOrientationCard] =
+    useState<OrientationCard | null>(null);
+  const [, setSelectedGameId] = useState<string | number | null>(lastSelId);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [isHoverSelectionEnabled, setIsHoverSelectionEnabled] =
+    useState(true);
   const [hasInitialized, setHasInitialized] = useState<boolean>(false);
   const [logoHasError, setLogoHasError] = useState<boolean>(false);
   const [themeSyncTick, setThemeSyncTick] = useState<number>(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gamesListRef = useRef<HTMLUListElement | null>(null);
   const navigate = useNavigate();
+  const setOrientation = useLibraryStore((state) => state.setOrientation);
   const fromGame =
     (location.state as { fromGame?: boolean } | null)?.fromGame ?? false;
   const [cancelAnimation, setCancelAnimation] = useState(fromGame);
@@ -77,7 +84,11 @@ export default function LibraryGames({
   const filteredGames = games.filter((game) =>
     game.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
-
+  const hasMoreGames = filteredGames.length > HORIZONTAL_GAME_LIMIT;
+  const visibleGames =
+    libraryOrientation === "list"
+      ? filteredGames.slice(0, HORIZONTAL_GAME_LIMIT)
+      : filteredGames;
   const loadOrder = useMemo(() => {
     const orderedIndexes = filteredGames.map((_, index) => index);
 
@@ -130,7 +141,7 @@ export default function LibraryGames({
     }
   };
 
-  const handleOrientationChange = () => {
+  const animateOrientationChange = () => {
     const games_list = document.querySelector(".games-list");
     if (games_list) {
       games_list.classList.add("hidden");
@@ -229,7 +240,72 @@ export default function LibraryGames({
     }, 1000);
   };
 
-  const selectLeftGame = () => {
+  const handleOrientationChange = (orientation: "grid" | "list") => {
+    if (
+      orientation === "list" &&
+      selectedIndexState >= HORIZONTAL_GAME_LIMIT
+    ) {
+      const firstVisibleGame = filteredGames[0];
+      setSelectedIndexState(0);
+      setSelectedGameId(firstVisibleGame?.id ?? null);
+    }
+
+    setSelectedOrientationCard(null);
+    setOrientation(orientation);
+  };
+
+  const handleOrientationCardKeyDown = (
+    event: KeyboardEvent<HTMLLIElement>,
+    orientation: "grid" | "list",
+  ) => {
+    if (event.key !== "Enter" && event.key !== " ") {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    handleOrientationChange(orientation);
+  };
+
+  const handleGameHoverChange = (index: number | null) => {
+    if (index !== null) {
+      setIsHoverSelectionEnabled(true);
+    }
+
+    setHoveredIndex(index);
+  };
+
+  const handleOrientationCardHover = (orientation: OrientationCard) => {
+    setSelectedOrientationCard(orientation);
+    setIsHoverSelectionEnabled(false);
+    setHoveredIndex(null);
+  };
+
+  const selectLeftGame = (includeOrientationCard = false) => {
+    setIsHoverSelectionEnabled(false);
+    setHoveredIndex(null);
+
+    if (includeOrientationCard && selectedOrientationCard === "grid") {
+      setSelectedOrientationCard(null);
+      const previousIndex = Math.min(
+        selectedIndex,
+        Math.min(filteredGames.length - 1, HORIZONTAL_GAME_LIMIT - 1),
+      );
+      setSelectedIndexState(previousIndex);
+      setSelectedGameId(filteredGames[previousIndex]?.id ?? null);
+      return;
+    }
+
+    if (
+      includeOrientationCard &&
+      libraryOrientation === "grid" &&
+      selectedIndex === 0
+    ) {
+      setSelectedOrientationCard("list");
+      return;
+    }
+
+    setSelectedOrientationCard(null);
     const nextIndex = Math.max(selectedIndex - 1, 0);
 
     if (nextIndex === selectedIndex) {
@@ -240,8 +316,37 @@ export default function LibraryGames({
     setSelectedGameId(filteredGames[nextIndex]?.id ?? null);
   };
 
-  const selectRightGame = () => {
-    const nextIndex = Math.min(selectedIndex + 1, filteredGames.length - 1);
+  const selectRightGame = (includeOrientationCard = false) => {
+    setIsHoverSelectionEnabled(false);
+    setHoveredIndex(null);
+
+    if (includeOrientationCard && selectedOrientationCard === "list") {
+      setSelectedOrientationCard(null);
+      setSelectedIndexState(0);
+      setSelectedGameId(filteredGames[0]?.id ?? null);
+      return;
+    }
+
+    if (
+      includeOrientationCard &&
+      libraryOrientation === "list" &&
+      selectedIndex === HORIZONTAL_GAME_LIMIT - 1 &&
+      hasMoreGames
+    ) {
+      setSelectedOrientationCard("grid");
+      return;
+    }
+
+    if (includeOrientationCard && selectedOrientationCard === "grid") {
+      return;
+    }
+
+    setSelectedOrientationCard(null);
+    const maxSelectableIndex =
+      libraryOrientation === "list"
+        ? Math.min(filteredGames.length - 1, HORIZONTAL_GAME_LIMIT - 1)
+        : filteredGames.length - 1;
+    const nextIndex = Math.min(selectedIndex + 1, maxSelectableIndex);
 
     if (nextIndex === selectedIndex) {
       return;
@@ -251,32 +356,37 @@ export default function LibraryGames({
     setSelectedGameId(filteredGames[nextIndex]?.id ?? null);
   };
 
-  const selectedIdCandidate = selectedGameId ?? lastSelId;
-  const selectedIndexFromId = filteredGames.findIndex(
-    (game) => String(game.id) === String(selectedIdCandidate),
-  );
-  const selectedIndex =
+  const rawSelectedIndex =
     filteredGames.length > 0
-      ? selectedIndexFromId !== -1
-        ? selectedIndexFromId
-        : Math.min(selectedIndexState, filteredGames.length - 1)
+      ? Math.min(selectedIndexState, filteredGames.length - 1)
       : 0;
+  const selectedIndex =
+    libraryOrientation === "list"
+      ? Math.min(rawSelectedIndex, HORIZONTAL_GAME_LIMIT - 1)
+      : rawSelectedIndex;
   const normalizedHoveredIndex =
-    hoveredIndex !== null && hoveredIndex < filteredGames.length
+    isHoverSelectionEnabled &&
+    hoveredIndex !== null &&
+    hoveredIndex < filteredGames.length
       ? hoveredIndex
       : null;
 
   const lastSelectedIndex = filteredGames.findIndex(
     (game) => game.id == lastSelId,
   );
+  const visibleLastSelectedIndex =
+    libraryOrientation === "list" &&
+    lastSelectedIndex >= HORIZONTAL_GAME_LIMIT
+      ? -1
+      : lastSelectedIndex;
 
   const activeIndex =
     normalizedHoveredIndex !== null
       ? normalizedHoveredIndex
-      : lastSelectedIndex !== selectedIndex &&
+      : visibleLastSelectedIndex !== selectedIndex &&
           !hasInitialized &&
-          lastSelectedIndex !== -1
-        ? lastSelectedIndex
+          visibleLastSelectedIndex !== -1
+        ? visibleLastSelectedIndex
         : selectedIndex;
 
   useEffect(() => {
@@ -350,7 +460,7 @@ export default function LibraryGames({
 
   useEffect(() => {
     containerRef.current?.focus();
-    handleOrientationChange();
+    animateOrientationChange();
   }, [libraryOrientation]);
 
   useEffect(() => {
@@ -382,9 +492,13 @@ export default function LibraryGames({
       return;
     }
 
-    const selectedItem = list.querySelector(
-      `[data-index="${selectedIndex}"]`,
-    ) as HTMLLIElement | null;
+    const selectedItem = selectedOrientationCard
+      ? (list.querySelector(
+          `[data-orientation-card="${selectedOrientationCard}"]`,
+        ) as HTMLLIElement | null)
+      : (list.querySelector(
+          `[data-index="${selectedIndex}"]`,
+        ) as HTMLLIElement | null);
 
     if (!selectedItem) {
       return;
@@ -402,7 +516,7 @@ export default function LibraryGames({
       left: targetScrollLeft,
       behavior: "smooth",
     });
-  }, [selectedIndex]);
+  }, [selectedIndex, selectedOrientationCard]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (filteredGames.length === 0) {
@@ -411,16 +525,21 @@ export default function LibraryGames({
 
     if (event.key === "ArrowRight") {
       event.preventDefault();
-      selectRightGame();
+      selectRightGame(true);
     }
 
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      selectLeftGame();
+      selectLeftGame(true);
     }
 
     if (event.key === "Enter") {
       event.preventDefault();
+      if (selectedOrientationCard) {
+        handleOrientationChange(selectedOrientationCard);
+        return;
+      }
+
       handleGamePageNav(selectedIndex);
     }
   };
@@ -457,15 +576,43 @@ export default function LibraryGames({
             </button>
           )}
           <div className="scrollbutton-container">
-            <button className="scroll-button button" onClick={selectLeftGame}>
+            <button
+              className="scroll-button button"
+              onClick={() => selectLeftGame()}
+            >
               <span className="material-symbols-outlined">arrow_left</span>
             </button>
-            <button className="scroll-button button" onClick={selectRightGame}>
+            <button
+              className="scroll-button button"
+              onClick={() => selectRightGame()}
+            >
               <span className="material-symbols-outlined">arrow_right</span>
             </button>
           </div>
           <ul ref={gamesListRef} className={`games-list ${libraryOrientation}`}>
-            {filteredGames.map((game, index) => (
+            {libraryOrientation === "grid" && (
+              <li
+                className={`game-card glass orientation-card ${
+                  selectedOrientationCard === "list" ? "selected" : ""
+                }`}
+                role="button"
+                tabIndex={0}
+                aria-label="Volver a la vista horizontal"
+                data-orientation-card="list"
+                aria-pressed={selectedOrientationCard === "list"}
+                onClick={() => handleOrientationChange("list")}
+                onMouseEnter={() => handleOrientationCardHover("list")}
+                onMouseLeave={() => setSelectedOrientationCard(null)}
+                onFocus={() => setSelectedOrientationCard("list")}
+                onKeyDown={(event) =>
+                  handleOrientationCardKeyDown(event, "list")
+                }
+              >
+                <span className="material-symbols-outlined">view_carousel</span>
+                <span>Vista horizontal</span>
+              </li>
+            )}
+            {visibleGames.map((game, index) => (
               <LibraryCard
                 key={`${game.id}-${game.platform}`}
                 aria-label={game.name}
@@ -475,8 +622,9 @@ export default function LibraryGames({
                 selectedIndex={selectedIndex}
                 themeSyncTick={themeSyncTick}
                 activeIndex={activeIndex}
+                suppressSelection={selectedOrientationCard !== null}
                 handleGamePageNav={handleGamePageNav}
-                setHoveredIndex={setHoveredIndex}
+                setHoveredIndex={handleGameHoverChange}
                 setSelectedIndexState={setSelectedIndexState}
                 setSelectedGameId={setSelectedGameId}
                 onAssetDownload={onAssetDownload}
@@ -487,6 +635,28 @@ export default function LibraryGames({
                 }
               />
             ))}
+            {libraryOrientation === "list" && hasMoreGames && (
+              <li
+                className={`game-card glass orientation-card ${
+                  selectedOrientationCard === "grid" ? "selected" : ""
+                }`}
+                role="button"
+                tabIndex={0}
+                aria-label="Ver todos los juegos"
+                data-orientation-card="grid"
+                aria-pressed={selectedOrientationCard === "grid"}
+                onClick={() => handleOrientationChange("grid")}
+                onMouseEnter={() => handleOrientationCardHover("grid")}
+                onMouseLeave={() => setSelectedOrientationCard(null)}
+                onFocus={() => setSelectedOrientationCard("grid")}
+                onKeyDown={(event) =>
+                  handleOrientationCardKeyDown(event, "grid")
+                }
+              >
+                <span className="material-symbols-outlined">grid_view</span>
+                <span>Ver todos</span>
+              </li>
+            )}
           </ul>
         </>
       )}

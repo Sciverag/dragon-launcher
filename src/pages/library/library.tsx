@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useLocation } from "react-router-dom";
 import { LibraryHeader } from "../../components/LibraryHeader/LibraryHeader";
 import "./library.css";
@@ -39,7 +45,6 @@ function Library() {
   const isLibraryRoute = location.pathname === "/library";
   const containerRef = useRef<HTMLDivElement | null>(null);
   const orientation = useLibraryStore((state) => state.orientation);
-  const setOrientation = useLibraryStore((state) => state.setOrientation);
   const games = useLibraryStore((state) => state.games);
   const hasLoadedGames = useLibraryStore((state) => state.hasLoadedGames);
   const setGames = useLibraryStore((state) => state.setGames);
@@ -56,10 +61,6 @@ function Library() {
   const [showRipples, setShowRipples] = useState(false);
   const [downloadProgress, setDownloadProgress] =
     useState<DownloadProgress | null>(null);
-
-  const handleOrientationChange = (newOrientation: "grid" | "list") => {
-    setOrientation(newOrientation);
-  };
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -146,7 +147,6 @@ function Library() {
       (location.state as { fromHome?: boolean } | null)?.fromHome ?? false;
 
     if (isLibraryRoute && fromHome) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setShowRipples(true);
     }
   }, [isLibraryRoute, location.state]);
@@ -172,7 +172,6 @@ function Library() {
 
   useEffect(() => {
     if (!shouldReloadLibrary) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(false);
       return;
     }
@@ -215,11 +214,7 @@ function Library() {
 
   return (
     <div className="library-container" ref={containerRef}>
-      <LibraryHeader
-        onOrientationChange={handleOrientationChange}
-        onSearch={handleSearch}
-        currentOrientation={orientation}
-      />
+      <LibraryHeader onSearch={handleSearch} />
       <main className="library-shell">
         <div className={`library-content ${orientation}`}>
           {!loading && games.length !== 0 && (

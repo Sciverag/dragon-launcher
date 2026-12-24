@@ -5,15 +5,11 @@ import { useNavigate } from "react-router-dom";
 import { ThemeContext } from "../../userContext";
 
 interface LibraryHeaderProps {
-  onOrientationChange?: (orientation: "grid" | "list") => void;
   onSearch?: (query: string) => void;
-  currentOrientation?: "grid" | "list";
 }
 
 export const LibraryHeader = ({
-  onOrientationChange,
   onSearch,
-  currentOrientation = "list",
 }: LibraryHeaderProps) => {
   const { setBackground, setLogo } = useContext(ThemeContext);
   const userId = useAuthStore((state) => state.user?.id);
@@ -52,11 +48,6 @@ export const LibraryHeader = ({
         search_container.classList.remove("reverse-animation");
       }
     }
-  };
-
-  const handleOrientationToggle = () => {
-    const newOrientation = currentOrientation === "grid" ? "list" : "grid";
-    onOrientationChange?.(newOrientation);
   };
 
   const handleRouteChange = (route: string) => {
@@ -180,19 +171,6 @@ export const LibraryHeader = ({
 
         <div hidden={!sortOpen} className="sort-container"></div>
       </div>
-
-      <button
-        className="button header-button"
-        onClick={handleOrientationToggle}
-        title={`Cambiar orientación`}
-        aria-label="Cambiar orientación"
-      >
-        {currentOrientation === "grid" ? (
-          <span className="material-symbols-outlined">menu</span>
-        ) : (
-          <span className="material-symbols-outlined">grid_view</span>
-        )}
-      </button>
 
       <button
         className="button header-button"

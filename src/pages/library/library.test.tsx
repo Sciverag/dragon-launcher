@@ -282,55 +282,6 @@ describe("Library Page", () => {
     ).toBeInTheDocument();
   });
 
-  it("calls setOrientation when orientation changes", async () => {
-    const user = userEvent.setup();
-    const setOrientation = vi.fn();
-
-    (
-      useLibraryStore as unknown as {
-        mockImplementation: (
-          implementation: (
-            selector: (state: {
-              orientation: string;
-              setOrientation: typeof setOrientation;
-              games: (typeof mockGame)[];
-              hasLoadedGames: boolean;
-              setGames: ReturnType<typeof vi.fn>;
-            }) => unknown,
-          ) => unknown,
-        ) => void;
-      }
-    ).mockImplementation((selector) => {
-      const state = {
-        orientation: "list",
-        setOrientation,
-        games: [mockGame],
-        hasLoadedGames: true,
-        setGames: vi.fn(),
-      };
-      return selector(state);
-    });
-
-    render(
-      <BrowserRouter>
-        <Library />
-      </BrowserRouter>,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /cambiar orientación/i }),
-      ).toBeInTheDocument();
-    });
-
-    const orientationButton = screen.getByRole("button", {
-      name: /cambiar orientación/i,
-    });
-    await user.click(orientationButton);
-
-    expect(setOrientation).toHaveBeenCalled();
-  });
-
   it("shows ripple animation when showRipples is true", async () => {
     const { container } = render(
       <BrowserRouter>

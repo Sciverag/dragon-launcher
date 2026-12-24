@@ -11,6 +11,7 @@ import LibraryGames from "./LibraryGames";
 import { ThemeContext } from "../../userContext";
 import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import type { game } from "../../types/game";
+import { useLibraryStore } from "../../stores/libraryStore";
 
 vi.mock("../../stores/cacheStore", () => ({
   existsInCache: vi.fn().mockResolvedValue(true),
@@ -103,9 +104,16 @@ const mockGames: game[] = [
   },
 ];
 
+const manyMockGames: game[] = Array.from({ length: 16 }, (_, index) => ({
+  ...mockGames[0],
+  id: index + 1,
+  name: `Game ${index + 1}`,
+}));
+
 describe("LibraryGames", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useLibraryStore.setState({ orientation: "list" });
     window.history.pushState({}, "", "/library");
 
     if (!HTMLElement.prototype.scrollTo) {
@@ -281,6 +289,151 @@ describe("LibraryGames", () => {
     await waitFor(() => {
       expect(container.querySelector(".games-list.list")).toBeInTheDocument();
     });
+  });
+
+  it("limits the horizontal view to 15 games and adds the grid action card", async () => {
+    render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="list"
+            searchQuery=""
+            games={manyMockGames}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Game 15")).toBeInTheDocument();
+      expect(screen.queryByTitle("Game 16")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Ver todos los juegos" }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("changes to grid when the horizontal action card is clicked", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="list"
+            searchQuery=""
+            games={manyMockGames}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: "Ver todos los juegos" }),
+    );
+
+    expect(useLibraryStore.getState().orientation).toBe("grid");
+  });
+
+  it("places the horizontal action card first in the grid", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="grid"
+            searchQuery=""
+            games={manyMockGames}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    const backCard = await screen.findByRole("button", {
+      name: "Volver a la vista horizontal",
+    });
+    const gamesList = document.querySelector(".games-list");
+
+    expect(gamesList?.firstElementChild).toBe(backCard);
+    expect(screen.getByTitle("Game 16")).toBeInTheDocument();
+
+    await user.click(backCard);
+
+    expect(useLibraryStore.getState().orientation).toBe("list");
+  });
+
+  it("selects the grid action card with the right arrow in horizontal view", async () => {
+    const { container } = render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="list"
+            searchQuery=""
+            games={manyMockGames}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    const libraryGames = container.querySelector(
+      ".library-games",
+    ) as HTMLElement;
+    libraryGames.focus();
+
+    for (let index = 0; index < 15; index += 1) {
+      await act(async () => {
+        fireEvent.keyDown(libraryGames, { key: "ArrowRight" });
+      });
+    }
+
+    const expandCard = screen.getByRole("button", {
+      name: "Ver todos los juegos",
+    });
+    await waitFor(() => {
+      expect(expandCard).toHaveClass("selected");
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(libraryGames, { key: "Enter" });
+    });
+
+    expect(useLibraryStore.getState().orientation).toBe("grid");
+  });
+
+  it("selects the horizontal action card with the left arrow in grid view", async () => {
+    const { container } = render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="grid"
+            searchQuery=""
+            games={manyMockGames}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    const libraryGames = container.querySelector(
+      ".library-games",
+    ) as HTMLElement;
+    libraryGames.focus();
+    await act(async () => {
+      fireEvent.keyDown(libraryGames, { key: "ArrowLeft" });
+    });
+
+    const backCard = screen.getByRole("button", {
+      name: "Volver a la vista horizontal",
+    });
+    await waitFor(() => {
+      expect(backCard).toHaveClass("selected");
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(libraryGames, { key: "Enter" });
+    });
+
+    expect(useLibraryStore.getState().orientation).toBe("list");
   });
 
   it("renders game logo when available", async () => {
@@ -1035,7 +1188,15 @@ describe("LibraryGames", () => {
     expect(leftButton).toBeDefined();
 
     await user.click(leftButton as HTMLButtonElement);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /jugar/i })).toBeInTheDocument();
+    });
+
     await user.click(rightButton as HTMLButtonElement);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /jugar/i })).toBeInTheDocument();
+    });
+
     await user.click(rightButton as HTMLButtonElement);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /instalar/i })).toBeInTheDocument();
