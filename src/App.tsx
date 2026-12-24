@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
-import { check } from "@tauri-apps/plugin-updater";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { useAuthStore } from "./stores/authStore";
+import UpdateDialog from "./components/UpdateDialog/UpdateDialog";
 import Library from "./pages/library/library";
 import Home from "./pages/home/home";
 import Login from "./pages/login/login";
@@ -14,33 +16,16 @@ import GamesXp from "./pages/profile/GamesXp/gamesXp";
 import Settings from "./pages/settings/settings";
 import { applyInitialWindowSettings } from "./services/windowSettingsService";
 
-async function checkForUpdates() {
+async function checkForUpdates(): Promise<Update | null> {
+  if (!isTauri()) {
+    return null;
+  }
+
   try {
-    const update = await check();
-
-    if (update) {
-      console.log(`Update available: ${update.version}`);
-
-      await update.downloadAndInstall((event) => {
-        switch (event.event) {
-          case "Started":
-            console.log(`Downloading ${event.data.contentLength} bytes...`);
-            break;
-          case "Progress":
-            console.log(
-              `Downloaded chunk of ${event.data.chunkLength} bytes...`,
-            );
-            break;
-          case "Finished":
-            console.log(`Update finished downloading.`);
-            break;
-        }
-      });
-
-      await relaunch();
-    }
+    return await check();
   } catch (error) {
     console.error("Failed to check for updates:", error);
+    return null;
   }
 }
 
@@ -53,6 +38,20 @@ function App() {
   const recalculateUserLevelFromAchievements = useAuthStore(
     (state) => state.recalculateUserLevelFromAchievements,
   );
+  const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
+  const [downloadedBytes, setDownloadedBytes] = useState(0);
+  const [contentLength, setContentLength] = useState<number | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const contentLengthRef = useRef<number | null>(null);
+
+  const updateProgress = useMemo(() => {
+    if (!contentLength || contentLength <= 0) {
+      return null;
+    }
+
+    return Math.min(100, (downloadedBytes / contentLength) * 100);
+  }, [contentLength, downloadedBytes]);
 
   useEffect(() => {
     if (isLibraryRoute) {
@@ -62,8 +61,82 @@ function App() {
   }, [isLibraryRoute]);
 
   useEffect(() => {
-    void checkForUpdates();
+    let cancelled = false;
+
+    void checkForUpdates().then((update) => {
+      if (cancelled) {
+        if (update) {
+          void update.close().catch((error) => {
+            console.error("Failed to close the update resource:", error);
+          });
+        }
+        return;
+      }
+
+      if (update) {
+        setAvailableUpdate(update);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const handleRejectUpdate = () => {
+    const update = availableUpdate;
+    setAvailableUpdate(null);
+    setUpdateError(null);
+
+    if (update) {
+      void update.close().catch((error) => {
+        console.error("Failed to close the update resource:", error);
+      });
+    }
+  };
+
+  const handleDownloadUpdate = async () => {
+    if (!availableUpdate || isDownloadingUpdate) {
+      return;
+    }
+
+    setIsDownloadingUpdate(true);
+    setUpdateError(null);
+    setDownloadedBytes(0);
+    setContentLength(null);
+    contentLengthRef.current = null;
+
+    try {
+      await availableUpdate.download((event) => {
+        switch (event.event) {
+          case "Started":
+            contentLengthRef.current = event.data.contentLength ?? null;
+            setContentLength(contentLengthRef.current);
+            setDownloadedBytes(0);
+            break;
+          case "Progress":
+            setDownloadedBytes((currentBytes) => currentBytes + event.data.chunkLength);
+            break;
+          case "Finished":
+            if (contentLengthRef.current) {
+              setDownloadedBytes(contentLengthRef.current);
+            }
+            break;
+        }
+      });
+
+      await availableUpdate.install();
+      await relaunch();
+    } catch (error) {
+      console.error("Failed to download and install the update:", error);
+      setIsDownloadingUpdate(false);
+      setUpdateError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo descargar e instalar la actualización.",
+      );
+    }
+  };
 
   useEffect(() => {
     void applyInitialWindowSettings().catch((error) => {
@@ -121,6 +194,19 @@ function App() {
         <Route path="/profile/:userId/games-xp" element={<GamesXp />} />
         <Route path="/settings" element={<Settings />} />
       </Routes>
+
+      {availableUpdate ? (
+        <UpdateDialog
+          update={availableUpdate}
+          isDownloading={isDownloadingUpdate}
+          progress={updateProgress}
+          error={updateError}
+          onDownload={() => {
+            void handleDownloadUpdate();
+          }}
+          onReject={handleRejectUpdate}
+        />
+      ) : null}
     </>
   );
 }

@@ -4,6 +4,9 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { ThemeProvider } from "./userContext";
 import { useAuthStore } from "./stores/authStore";
+import { isTauri } from "@tauri-apps/api/core";
+import { check } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 
 vi.mock("./stores/authStore", () => ({
   useAuthStore: vi.fn(),
@@ -53,10 +56,28 @@ vi.mock("./services/windowSettingsService", () => ({
   applyInitialWindowSettings: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("@tauri-apps/api/core", () => ({
+  isTauri: vi.fn(() => false),
+}));
+
+vi.mock("@tauri-apps/plugin-updater", () => ({
+  check: vi.fn().mockResolvedValue(null),
+}));
+
+vi.mock("@tauri-apps/plugin-process", () => ({
+  relaunch: vi.fn().mockResolvedValue(undefined),
+}));
+
 describe("App component", () => {
+  const mockIsTauri = vi.mocked(isTauri);
+  const mockCheck = vi.mocked(check);
+  const mockRelaunch = vi.mocked(relaunch);
+
   beforeEach(() => {
     window.history.replaceState({}, "", "/");
     vi.clearAllMocks();
+    mockIsTauri.mockReturnValue(false);
+    mockCheck.mockResolvedValue(null);
     vi.mocked(useAuthStore).mockImplementation((selector) => {
       const state = {
         isLoggedIn: true,
@@ -181,5 +202,119 @@ describe("App component", () => {
     await waitFor(() => {
       expect(screen.getByTestId("library")).toBeInTheDocument();
     });
+  });
+
+  it("shows an available update only in the Tauri app", async () => {
+    const update = {
+      version: "1.2.0",
+      currentVersion: "1.1.0",
+      body: "Correcciones y mejoras.",
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    mockIsTauri.mockReturnValue(true);
+    mockCheck.mockResolvedValue(update as never);
+
+    render(
+      <BrowserRouter>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Dragon Launcher 1.2.0")).toBeInTheDocument();
+  });
+
+  it("does not check for updates in the browser", async () => {
+    render(
+      <BrowserRouter>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(mockCheck).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rejects an update without downloading it", async () => {
+    const update = {
+      version: "1.2.0",
+      currentVersion: "1.1.0",
+      body: "Correcciones y mejoras.",
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    mockIsTauri.mockReturnValue(true);
+    mockCheck.mockResolvedValue(update as never);
+
+    render(
+      <BrowserRouter>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </BrowserRouter>,
+    );
+
+    const rejectButton = await screen.findByRole("button", {
+      name: "Rechazar",
+    });
+    rejectButton.click();
+
+    await waitFor(() => {
+      expect(update.close).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("downloads, installs, and relaunches an update with progress", async () => {
+    let downloadEvents: ((event: unknown) => void) | undefined;
+    const update = {
+      version: "1.2.0",
+      currentVersion: "1.1.0",
+      body: "Correcciones y mejoras.",
+      download: vi.fn(async (onEvent: (event: unknown) => void) => {
+        downloadEvents = onEvent;
+        onEvent({
+          event: "Started",
+          data: { contentLength: 100 },
+        });
+        onEvent({
+          event: "Progress",
+          data: { chunkLength: 42 },
+        });
+        onEvent({
+          event: "Finished",
+        });
+      }),
+      install: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    mockIsTauri.mockReturnValue(true);
+    mockCheck.mockResolvedValue(update as never);
+
+    render(
+      <BrowserRouter>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </BrowserRouter>,
+    );
+
+    const downloadButton = await screen.findByRole("button", {
+      name: "Descargar actualización",
+    });
+    downloadButton.click();
+
+    await waitFor(() => {
+      expect(update.download).toHaveBeenCalledOnce();
+      expect(update.install).toHaveBeenCalledOnce();
+      expect(mockRelaunch).toHaveBeenCalledOnce();
+    });
+    expect(downloadEvents).toBeDefined();
   });
 });
