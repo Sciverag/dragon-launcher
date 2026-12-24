@@ -104,6 +104,30 @@
     transform: scale(1.05);
 }
 
+.orientation-card {
+    justify-content: center;
+    align-self: flex-end;
+    height: 250px;
+    min-height: 250px;
+    box-sizing: border-box;
+    color: white;
+    font-size: 1.25rem;
+    font-weight: bold;
+    text-align: center;
+    gap: 1rem;
+    padding: 1rem;
+    user-select: none;
+}
+
+.orientation-card > .material-symbols-outlined {
+    font-size: 4rem;
+}
+
+.orientation-card:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 4px;
+}
+
 .game-cover {
     width: 200px;
     height: 250px;

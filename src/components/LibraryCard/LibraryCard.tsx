@@ -22,6 +22,7 @@ interface LibraryCardProps {
   shouldLoadAssets: boolean;
   themeSyncTick: number;
   activeIndex: number;
+  suppressSelection?: boolean;
   handleGamePageNav: (clickedIndex: number) => void;
   setHoveredIndex: (value: number | null) => void;
   setSelectedIndexState: Dispatch<SetStateAction<number>>;
@@ -58,6 +59,7 @@ export default function LibraryCard({
   shouldLoadAssets,
   themeSyncTick,
   activeIndex,
+  suppressSelection = false,
   handleGamePageNav,
   setHoveredIndex,
   setSelectedIndexState,
@@ -118,7 +120,7 @@ export default function LibraryCard({
 
           const data = await readFile(local);
 
-          const blob = new Blob([data], { type: "image/webp" });
+          const blob = new Blob([data]);
           const url = URL.createObjectURL(blob);
           setPath(url);
         } finally {
@@ -265,6 +267,7 @@ export default function LibraryCard({
         }
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [assetSources, game.id, game.platform, obtainGameCache, onAssetDownload],
   );
 
@@ -392,7 +395,7 @@ export default function LibraryCard({
       onClick={() => handleGamePageNav(index)}
       aria-label={game.name}
       title={game.name}
-      className={`game-card glass ${activeIndex === index ? "selected" : ""} ${!game.isLocal ? "not-installed" : ""}`}
+      className={`game-card glass ${activeIndex === index && !suppressSelection ? "selected" : ""} ${!game.isLocal ? "not-installed" : ""}`}
       style={{
         animationDelay: calculateAnimationDelay(),
       }}

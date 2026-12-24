@@ -118,6 +118,35 @@ describe("LibraryCard", () => {
     expect(card).toHaveClass("selected");
   });
 
+  it("hides the selected class when orientation card is selected", async () => {
+    const { container } = render(
+      <ThemeContext.Provider value={mockThemeContext}>
+        <ul>
+          <LibraryCard
+            game={mockGame}
+            index={0}
+            libraryOrientation="grid"
+            selectedIndex={0}
+            shouldLoadAssets={true}
+            themeSyncTick={0}
+            activeIndex={0}
+            suppressSelection={true}
+            handleGamePageNav={vi.fn()}
+            setHoveredIndex={vi.fn()}
+            setSelectedIndexState={vi.fn()}
+            setSelectedGameId={vi.fn()}
+          />
+        </ul>
+      </ThemeContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector(".game-card")).toBeInTheDocument();
+    });
+
+    expect(container.querySelector(".game-card")).not.toHaveClass("selected");
+  });
+
   it("applies not-installed class when game is not local", async () => {
     const notInstalledGame = { ...mockGame, isLocal: false };
     const { container } = render(
