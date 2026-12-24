@@ -149,7 +149,6 @@ async fn get_steam_assets(
     app: tauri::AppHandle,
     app_id: u32,
     platform: String,
-    steamgriddb_api_key: Option<String>,
 ) -> Result<steam::api::SteamAssets, String> {
     let cache_root = app
         .path()
@@ -159,7 +158,6 @@ async fn get_steam_assets(
     steam::api::get_assets(
         app_id,
         &platform,
-        steamgriddb_api_key.as_deref(),
         &cache_root,
     )
     .await

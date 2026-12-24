@@ -20,7 +20,6 @@ const STEAM_GLOBAL_ACHIEVEMENTS_URL: &str =
     "https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/";
 const STEAM_COMMUNITY_ACHIEVEMENTS_URL: &str =
     "https://steamcommunity.com/achievements/{app_id}?l=en";
-const STEAMGRIDDB_BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
 const STEAM_OPENID_URL: &str = "https://steamcommunity.com/openid/login";
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -652,58 +651,6 @@ pub async fn get_game_details(app_id: u32) -> Result<Value, String> {
         .ok_or_else(|| format!("Steam game {app_id} was not found"))
 }
 
-fn cdn_assets(app_id: u32) -> (String, String, String, String, String) {
-    (
-        format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/library_600x900.jpg"),
-        format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/library_hero.jpg"),
-        format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app_id}/logo.png"),
-        String::new(),
-        format!("https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/library_hero.jpg"),
-    )
-}
-
-fn first_url(value: &Value) -> Option<String> {
-    let data = value.get("data").unwrap_or(value);
-    let item = data
-        .as_array()
-        .and_then(|items| items.first())
-        .or_else(|| data.as_object().map(|_| data))?;
-
-    item.get("url")
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned)
-}
-
-async fn get_steamgriddb_asset(
-    client: &Client,
-    endpoint: &str,
-    api_key: &str,
-) -> Result<Option<String>, String> {
-    let response = client
-        .get(format!("{STEAMGRIDDB_BASE_URL}{endpoint}"))
-        .bearer_auth(api_key)
-        .send()
-        .await
-        .map_err(|error| format!("SteamGridDB request failed: {error}"))?;
-
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED
-        || response.status() == reqwest::StatusCode::FORBIDDEN
-    {
-        return Err("SteamGridDB rejected the configured API key".to_string());
-    }
-
-    if !response.status().is_success() {
-        return Ok(None);
-    }
-
-    let payload = response
-        .json::<Value>()
-        .await
-        .map_err(|error| format!("Invalid SteamGridDB response: {error}"))?;
-
-    Ok(first_url(&payload))
-}
-
 fn cache_local_asset(
     source: Option<PathBuf>,
     cache_root: &Path,
@@ -751,88 +698,18 @@ fn local_steam_assets(app_id: u32, cache_root: &Path) -> Type {
 pub async fn get_assets(
     app_id: u32,
     platform: &str,
-    steamgriddb_api_key: Option<&str>,
     cache_root: &Path,
 ) -> Result<SteamAssets, String> {
-    let has_external_fallback = steamgriddb_api_key
-        .map(|key| !key.trim().is_empty())
-        .unwrap_or(false);
-    let client = Client::new();
     let lookup_platform = match platform.to_ascii_lowercase().as_str() {
         "epic" => "epic",
         "gog" => "gog",
         _ => "steam",
     };
-    let (mut capsule, header, mut hero, mut logo, mut icon) = if lookup_platform == "steam" {
+    let (capsule, header, hero, logo, icon) = if lookup_platform == "steam" {
         local_steam_assets(app_id, cache_root)?
     } else {
         (None, None, None, None, None)
     };
-    let has_local_asset =
-        capsule.is_some() || header.is_some() || hero.is_some() || logo.is_some() || icon.is_some();
-
-    if has_external_fallback
-        && (capsule.is_none() || hero.is_none() || logo.is_none() || icon.is_none())
-    {
-        let api_key = steamgriddb_api_key.unwrap_or_default();
-        let game_endpoint = format!("/games/{lookup_platform}/{app_id}");
-        let game_response = client
-            .get(format!("{STEAMGRIDDB_BASE_URL}{game_endpoint}"))
-            .bearer_auth(api_key)
-            .send()
-            .await
-            .map_err(|error| format!("SteamGridDB request failed: {error}"))?;
-
-        if game_response.status() == reqwest::StatusCode::UNAUTHORIZED
-            || game_response.status() == reqwest::StatusCode::FORBIDDEN
-        {
-            return Err("SteamGridDB rejected the configured API key".to_string());
-        }
-
-        if game_response.status().is_success() {
-            let payload = game_response
-                .json::<Value>()
-                .await
-                .map_err(|error| format!("Invalid SteamGridDB response: {error}"))?;
-            let game_id = payload
-                .get("data")
-                .and_then(|data| data.get("id"))
-                .and_then(Value::as_u64);
-
-            if let Some(game_id) = game_id {
-                if capsule.is_none() {
-                    capsule =
-                        get_steamgriddb_asset(&client, &format!("/grids/game/{game_id}"), api_key)
-                            .await?;
-                }
-                if hero.is_none() {
-                    hero =
-                        get_steamgriddb_asset(&client, &format!("/heroes/game/{game_id}"), api_key)
-                            .await?;
-                }
-                if logo.is_none() {
-                    logo =
-                        get_steamgriddb_asset(&client, &format!("/logos/game/{game_id}"), api_key)
-                            .await?;
-                }
-                if icon.is_none() {
-                    icon =
-                        get_steamgriddb_asset(&client, &format!("/icons/game/{game_id}"), api_key)
-                            .await?;
-                }
-            }
-        }
-    }
-
-    let has_sgdb_capsule = capsule.is_some() && !has_local_asset;
-
-    if lookup_platform == "steam" || has_external_fallback {
-        let (cdn_capsule, cdn_hero, cdn_logo, cdn_icon, _) = cdn_assets(app_id);
-        capsule = capsule.or(Some(cdn_capsule));
-        hero = hero.or(Some(cdn_hero.clone()));
-        logo = logo.or(Some(cdn_logo));
-        icon = icon.or(Some(cdn_icon));
-    }
 
     Ok(SteamAssets {
         app_id,
@@ -842,13 +719,7 @@ pub async fn get_assets(
         logo: logo.unwrap_or_default(),
         icon: icon.unwrap_or_default(),
         background: hero.unwrap_or_default(),
-        source: if has_local_asset {
-            "steam-local".to_string()
-        } else if has_sgdb_capsule {
-            "steamgriddb".to_string()
-        } else {
-            "fallback".to_string()
-        },
+        source: "local".to_string(),
         platform: platform.to_lowercase(),
     })
 }
@@ -1031,7 +902,8 @@ pub async fn get_player_achievements(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_community_achievements;
+    use super::{get_assets, parse_community_achievements};
+    use std::path::Path;
 
     #[test]
     fn parses_community_achievement_metadata() {
@@ -1064,6 +936,21 @@ mod tests {
             .expect("selector parsing should succeed");
 
         assert!(error.is_empty());
+    }
+
+    #[tokio::test]
+    async fn returns_only_local_assets_for_non_steam_platforms() {
+        let assets = get_assets(123, "GOG", Path::new("."))
+            .await
+            .expect("local asset lookup should succeed");
+
+        assert_eq!(assets.source, "local");
+        assert!(assets.library_capsule.is_empty());
+        assert!(assets.header.is_empty());
+        assert!(assets.hero.is_empty());
+        assert!(assets.logo.is_empty());
+        assert!(assets.icon.is_empty());
+        assert!(assets.background.is_empty());
     }
 
     #[test]

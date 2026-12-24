@@ -1,4 +1,3 @@
-import { invoke } from '@tauri-apps/api/core';
 import { appCacheDir, join } from '@tauri-apps/api/path';
 import { exists, writeFile, mkdir } from '@tauri-apps/plugin-fs';
 import { fetch } from '@tauri-apps/plugin-http';
@@ -21,19 +20,6 @@ class ImageDownloadError extends Error {
         this.name = 'ImageDownloadError';
     }
 }
-
-type SteamStoreDetails = {
-    capsule_imagev5?: unknown;
-    capsule_image?: unknown;
-    header_image?: unknown;
-    background_raw?: unknown;
-    background?: unknown;
-};
-
-const steamStoreDetailsPromises = new Map<
-    number,
-    Promise<SteamStoreDetails | null>
->();
 
 export async function getImagePath(appId: number, type: string, platform: string) {
     const base = await appCacheDir();
@@ -123,89 +109,6 @@ export async function cacheImage(url: string, localPath: string) {
     return filePath;
 }
 
-function getSteamAssetFallbackUrls(appId: number, type: string) {
-    const base = `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}`;
-    const storeBase = `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}`;
-
-    switch (type) {
-        case 'covers':
-            return [
-                `${base}/library_600x900.jpg`,
-                `${storeBase}/library_600x900.jpg`,
-                `${base}/capsule_616x353.jpg`,
-                `${storeBase}/capsule_616x353.jpg`,
-                `${base}/header.jpg`,
-                `${storeBase}/header.jpg`,
-                `${base}/capsule_231x87.jpg`,
-                `${storeBase}/capsule_231x87.jpg`,
-            ];
-        case 'background':
-            return [
-                `${base}/library_hero.jpg`,
-                `${storeBase}/library_hero.jpg`,
-                `${base}/background.jpg`,
-                `${storeBase}/background.jpg`,
-                `${base}/header.jpg`,
-                `${storeBase}/header.jpg`,
-            ];
-        case 'logo':
-            return [`${base}/logo.png`, `${storeBase}/logo.png`];
-        default:
-            return [];
-    }
-}
-
-function getStringValue(value: unknown) {
-    return typeof value === 'string' && value.trim().length > 0
-        ? value
-        : undefined;
-}
-
-function getSteamStoreDetails(appId: number) {
-    const cachedPromise = steamStoreDetailsPromises.get(appId);
-    if (cachedPromise) {
-        return cachedPromise;
-    }
-
-    const detailsPromise = invoke<SteamStoreDetails>('get_steam_game_details', {
-        appId,
-    })
-        .then((details) => details)
-        .catch(() => null);
-
-    steamStoreDetailsPromises.set(appId, detailsPromise);
-    return detailsPromise;
-}
-
-async function getSteamStoreAssetUrls(appId: number, type: string) {
-    if (type !== 'covers' && type !== 'background') {
-        return [];
-    }
-
-    const details = await getSteamStoreDetails(appId);
-    if (!details) {
-        return [];
-    }
-
-    if (type === 'covers') {
-        return [
-            getStringValue(details.capsule_imagev5),
-            getStringValue(details.capsule_image),
-            getStringValue(details.header_image),
-        ].filter((value): value is string => value !== undefined);
-    }
-
-    if (type === 'background') {
-        return [
-            getStringValue(details.background_raw),
-            getStringValue(details.background),
-            getStringValue(details.header_image),
-        ].filter((value): value is string => value !== undefined);
-    }
-
-    return [];
-}
-
 export async function getCachedImage(appId: number, type: string, url: string | undefined, platform: string) {
     const path = await getImagePath(appId, type, platform);
     const cachedPath = await findCachedImage(appId, type, platform);
@@ -218,49 +121,17 @@ export async function getCachedImage(appId: number, type: string, url: string | 
         throw new Error(`Missing asset URL for ${platform}/${type}/${appId} on cache miss`);
     }
 
-    const candidateUrls = [
-        url,
-        ...(platform.toLowerCase() === 'steam'
-            ? getSteamAssetFallbackUrls(appId, type)
-            : []),
-    ].filter((candidate, index, candidates) => candidates.indexOf(candidate) === index);
-    let lastNotFound: ImageDownloadError | undefined;
-
-    const tryCandidates = async (candidates: string[]) => {
-        for (const candidate of candidates) {
-            try {
-                return await cacheImage(candidate, path);
-            } catch (error) {
-                if (error instanceof ImageDownloadError && error.status === 404) {
-                    lastNotFound = error;
-                    continue;
-                }
-
-                throw error;
-            }
-        }
-
-        return undefined;
-    };
-
-    const cachedFallback = await tryCandidates(candidateUrls);
-    if (cachedFallback) {
-        return cachedFallback;
+    if (!url.startsWith('asset:')) {
+        throw new Error(`Non-local asset URL for ${platform}/${type}/${appId}`);
     }
 
-    if (platform.toLowerCase() === 'steam') {
-        const storeCandidates = await getSteamStoreAssetUrls(appId, type);
-        const storeFallback = await tryCandidates(
-            storeCandidates.filter(
-                (candidate, index, candidates) =>
-                    !candidateUrls.includes(candidate) &&
-                    candidates.indexOf(candidate) === index,
-            ),
-        );
-        if (storeFallback) {
-            return storeFallback;
+    try {
+        return await cacheImage(url, path);
+    } catch (error) {
+        if (error instanceof ImageDownloadError && error.status === 404) {
+            throw new Error(`Local asset not found for ${platform}/${type}/${appId}`, { cause: error });
         }
-    }
 
-    throw lastNotFound ?? new Error(`Could not download image asset for ${platform}/${type}/${appId}`);
+        throw error;
+    }
 }

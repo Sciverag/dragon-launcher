@@ -325,11 +325,18 @@ fn classify_candidate_with_hint_inner(
             )
         }
         AssetKind::Icon => {
-            if !explicit_directory && !name.contains("icon") && !name.contains("emblem") {
+            let has_icon_name = name.contains("icon") || name.contains("emblem");
+            if !explicit_directory && !is_root_icon_candidate(&name, width, height) {
                 return None;
             }
             (
-                if explicit_directory { 400 } else { 300 },
+                if explicit_directory {
+                    400
+                } else if has_icon_name {
+                    300
+                } else {
+                    250
+                },
                 1.0,
                 f64::MAX,
                 (1, 1),
@@ -354,6 +361,25 @@ fn classify_candidate_with_hint_inner(
         path: path.to_path_buf(),
         score: score + ratio_score,
     })
+}
+
+fn is_probable_root_icon_dimensions(width: f64, height: f64) -> bool {
+    width == height && width > 0.0
+}
+
+fn is_root_icon_candidate(name: &str, width: f64, height: f64) -> bool {
+    let has_icon_name = name.contains("icon") || name.contains("emblem");
+    let has_other_asset_name = [
+        "logo",
+        "hero",
+        "header",
+        "capsule",
+        "library_",
+    ]
+    .iter()
+    .any(|marker| name.contains(marker));
+
+    has_icon_name || (!has_other_asset_name && is_probable_root_icon_dimensions(width, height))
 }
 
 fn matches_asset_shape(
@@ -410,8 +436,8 @@ fn has_alpha_channel(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        classify_candidate, library_cache_asset_kind, matches_asset_shape, parse_library_paths,
-        AssetKind,
+        classify_candidate, is_probable_root_icon_dimensions, is_root_icon_candidate,
+        library_cache_asset_kind, matches_asset_shape, parse_library_paths, AssetKind,
     };
     use std::path::Path;
 
@@ -478,5 +504,14 @@ mod tests {
             library_cache_asset_kind(Some(std::ffi::OsStr::new("icon"))),
             None
         );
+    }
+
+    #[test]
+    fn accepts_opaque_root_icon_dimensions() {
+        assert!(is_probable_root_icon_dimensions(32.0, 32.0));
+        assert!(is_probable_root_icon_dimensions(512.0, 512.0));
+        assert!(!is_probable_root_icon_dimensions(128.0, 64.0));
+        assert!(is_root_icon_candidate("a1b2c3d4.jpg", 512.0, 512.0));
+        assert!(!is_root_icon_candidate("logo.png", 512.0, 512.0));
     }
 }
