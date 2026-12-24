@@ -3,6 +3,17 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { ThemeContext } from "../../userContext";
 import Playing from "./playing";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+}));
+
+const routeParams = vi.hoisted(() => ({
+  gameId: "12345",
+  gameName: "Test Game",
+  gamePlatform: "Steam",
+}));
 
 vi.mock("../../utils/animations", () => ({
   navigateWithTransition: vi.fn((_selectors, callback) => {
@@ -21,10 +32,7 @@ vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual("react-router-dom");
   return {
     ...actual,
-    useParams: () => ({
-      gameId: "12345",
-      gameName: "Test Game",
-    }),
+    useParams: () => routeParams,
   };
 });
 
@@ -52,10 +60,10 @@ function renderPlayingComponent(themeContext = defaultThemeContext) {
 describe("Playing Component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.defineProperty(window, "location", {
-      value: { href: "" },
-      writable: true,
-    });
+    routeParams.gameId = "12345";
+    routeParams.gameName = "Test Game";
+    routeParams.gamePlatform = "Steam";
+    vi.mocked(invoke).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -66,9 +74,40 @@ describe("Playing Component", () => {
     expect(() => renderPlayingComponent()).not.toThrow();
   });
 
-  it("launches Steam on mount with correct gameId", () => {
+  it("launches Steam natively on mount with correct gameId", async () => {
     renderPlayingComponent();
-    expect(window.location.href).toBe("steam://launch/12345/dialog");
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("launch_steam_game", {
+        appId: "12345",
+      });
+    });
+  });
+
+  it("displays an error when the platform has no launch destination", async () => {
+    routeParams.gamePlatform = "Epic";
+
+    renderPlayingComponent();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "No hay un destino de lanzamiento configurado para Epic.",
+      );
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("displays an error when native launch fails", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(
+      new Error("Steam no está disponible."),
+    );
+
+    renderPlayingComponent();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Steam no está disponible.",
+      );
+    });
   });
 
   it("displays icon with correct classes when icon exists", () => {

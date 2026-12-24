@@ -1,8 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { LibraryHeader } from "../../components/LibraryHeader/LibraryHeader";
 import "./library.css";
 import LibraryGames from "../../components/LibraryGames/LibraryGames";
+import DownloadDialog from "../../components/DownloadDialog/DownloadDialog";
+import type {
+  DownloadAsset,
+  TrackAssetDownload,
+} from "../../components/LibraryCard/LibraryCard";
 import { useLibraryStore } from "../../stores/libraryStore";
 import { useAuthStore } from "../../stores/authStore";
 import {
@@ -10,6 +15,24 @@ import {
   getSteamLocalLibrary,
   mergeLibraries,
 } from "../../services/libraryService";
+
+const ASSETS_PER_GAME = 4;
+
+type DownloadProgress = {
+  totalGames: number;
+  totalAssets: number;
+  completedAssets: number;
+  activeDownloads: number;
+  error: string | null;
+};
+
+const INITIAL_DOWNLOAD_PROGRESS: DownloadProgress = {
+  totalGames: 0,
+  totalAssets: 0,
+  completedAssets: 0,
+  activeDownloads: 0,
+  error: null,
+};
 
 function Library() {
   const location = useLocation();
@@ -31,6 +54,8 @@ function Library() {
     (currentSteamId !== null && games.length === 0);
   const [loading, setLoading] = useState<boolean>(shouldReloadLibrary);
   const [showRipples, setShowRipples] = useState(false);
+  const [downloadProgress, setDownloadProgress] =
+    useState<DownloadProgress | null>(null);
 
   const handleOrientationChange = (newOrientation: "grid" | "list") => {
     setOrientation(newOrientation);
@@ -38,6 +63,74 @@ function Library() {
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
+  };
+
+  const trackAssetDownload: TrackAssetDownload = useCallback(
+    async (_game, task) => {
+      const completedAssets = new Set<DownloadAsset>();
+
+      setDownloadProgress((current) => {
+        const progress = current ?? INITIAL_DOWNLOAD_PROGRESS;
+        return {
+          ...progress,
+          totalGames: progress.totalGames + 1,
+          totalAssets: progress.totalAssets + ASSETS_PER_GAME,
+          activeDownloads: progress.activeDownloads + 1,
+          error: null,
+        };
+      });
+
+      const reportAsset = (asset: DownloadAsset) => {
+        if (completedAssets.has(asset)) {
+          return;
+        }
+
+        completedAssets.add(asset);
+        setDownloadProgress((current) =>
+          current
+            ? {
+                ...current,
+                completedAssets: current.completedAssets + 1,
+              }
+            : current,
+        );
+      };
+
+      try {
+        await task(reportAsset);
+      } catch (error) {
+        setDownloadProgress((current) =>
+          current
+            ? {
+                ...current,
+                error:
+                  error instanceof Error
+                    ? error.message
+                    : "No se pudieron descargar los assets de los juegos.",
+              }
+            : current,
+        );
+        throw error;
+      } finally {
+        setDownloadProgress((current) => {
+          if (!current) {
+            return current;
+          }
+
+          const activeDownloads = Math.max(0, current.activeDownloads - 1);
+          if (activeDownloads === 0 && !current.error) {
+            return null;
+          }
+
+          return { ...current, activeDownloads };
+        });
+      }
+    },
+    [],
+  );
+
+  const handleDownloadDialogClose = () => {
+    setDownloadProgress(null);
   };
 
   useEffect(() => {
@@ -134,6 +227,7 @@ function Library() {
               libraryOrientation={orientation}
               searchQuery={searchQuery}
               games={games}
+              onAssetDownload={trackAssetDownload}
             />
           )}
 
@@ -145,6 +239,15 @@ function Library() {
           </div>
         </div>
       </main>
+      {downloadProgress ? (
+        <DownloadDialog
+          totalGames={downloadProgress.totalGames}
+          completedAssets={downloadProgress.completedAssets}
+          totalAssets={downloadProgress.totalAssets}
+          error={downloadProgress.error}
+          onClose={handleDownloadDialogClose}
+        />
+      ) : null}
       <div className="ocean library-ocean">
         <div className="wave"></div>
         <div className="wave"></div>

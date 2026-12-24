@@ -2,6 +2,7 @@
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_http::init())
@@ -18,7 +19,8 @@ pub fn run() {
             save_steam_credentials,
             get_steam_session,
             clear_steam_session,
-            open_local_app_cache
+            open_local_app_cache,
+            launch_steam_game
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -41,6 +43,7 @@ use serde_json::json;
 use std::fs;
 use std::process::Command;
 use tauri::Manager;
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_store::StoreExt;
 
 const STEAM_CREDENTIALS_STORE: &str = "steam-credentials.json";
@@ -196,6 +199,25 @@ fn open_local_app_cache(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|error| format!("Could not open application asset cache directory: {error}"))?;
 
     Ok(())
+}
+
+#[tauri::command]
+fn launch_steam_game(app: tauri::AppHandle, app_id: String) -> Result<(), String> {
+    let app_id = app_id
+        .trim()
+        .parse::<u32>()
+        .map_err(|_| "Invalid Steam app id".to_string())?;
+
+    if app_id == 0 {
+        return Err("Invalid Steam app id".to_string());
+    }
+
+    app.opener()
+        .open_url(
+            format!("steam://launch/{app_id}/dialog"),
+            None::<&str>,
+        )
+        .map_err(|error| format!("Could not launch Steam game: {error}"))
 }
 
 #[tauri::command]

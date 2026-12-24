@@ -4,6 +4,7 @@ import { useContext, useEffect, useState } from "react";
 import { ThemeContext } from "../../userContext";
 import { useLibraryStore } from "../../stores/libraryStore";
 import { navigateWithTransition } from "../../utils/animations";
+import { launchGame } from "../../services/gameLauncher";
 
 const PLAYING_SELECTORS = [
   ".playing-container",
@@ -15,12 +16,13 @@ const ANIMATION_DURATION = 1000;
 
 export default function Playing() {
   const { icon, logo } = useContext(ThemeContext);
-  const { gameId, gameName } = useParams();
+  const { gameId, gameName, gamePlatform } = useParams();
   const orientation = useLibraryStore((state) => state.orientation);
   const naviagte = useNavigate();
   const [hasInitialized, setHasInitialized] = useState<boolean>(false);
   const [iconHasError, setIconHasError] = useState<boolean>(false);
   const [logoHasError, setLogoHasError] = useState<boolean>(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
 
   const handleNavigation = () => {
     navigateWithTransition(
@@ -34,11 +36,18 @@ export default function Playing() {
 
   useEffect(() => {
     if (!hasInitialized) {
-      window.location.href = `steam://launch/${gameId}/dialog`;
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setHasInitialized(true);
+      void launchGame(gamePlatform, gameId).catch((error: unknown) => {
+        console.error("Failed to launch game:", error);
+        setLaunchError(
+          error instanceof Error
+            ? error.message
+            : "No se pudo abrir el juego.",
+        );
+      });
     }
-  }, [hasInitialized, gameId]);
+  }, [gameId, gamePlatform, hasInitialized]);
   return (
     <main className="playing-container">
       {icon && !iconHasError && (
@@ -65,8 +74,13 @@ export default function Playing() {
           ) : (
             <>{gameName}</>
           )}{" "}
-          se esta ejecutando.
+          {launchError ? "no se pudo iniciar." : "se esta ejecutando."}
         </h1>
+        {launchError && (
+          <p className="launch-error" role="alert">
+            {launchError}
+          </p>
+        )}
         <button onClick={handleNavigation} className="returnTo-button button">
           Volver a la libreria
         </button>
