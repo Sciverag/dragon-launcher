@@ -61,6 +61,10 @@
     margin-right: 35px;
 }
 
+.games-list.list > .game-card.preload-only {
+    display: none;
+}
+
 .library-games:focus {
     outline: none;
 }

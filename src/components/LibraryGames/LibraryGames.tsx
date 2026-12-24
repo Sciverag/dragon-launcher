@@ -85,10 +85,6 @@ export default function LibraryGames({
     game.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
   const hasMoreGames = filteredGames.length > HORIZONTAL_GAME_LIMIT;
-  const visibleGames =
-    libraryOrientation === "list"
-      ? filteredGames.slice(0, HORIZONTAL_GAME_LIMIT)
-      : filteredGames;
   const loadOrder = useMemo(() => {
     const orderedIndexes = filteredGames.map((_, index) => index);
 
@@ -612,7 +608,7 @@ export default function LibraryGames({
                 <span>Vista horizontal</span>
               </li>
             )}
-            {visibleGames.map((game, index) => (
+            {filteredGames.map((game, index) => (
               <LibraryCard
                 key={`${game.id}-${game.platform}`}
                 aria-label={game.name}
@@ -623,12 +619,17 @@ export default function LibraryGames({
                 themeSyncTick={themeSyncTick}
                 activeIndex={activeIndex}
                 suppressSelection={selectedOrientationCard !== null}
+                preloadOnly={
+                  libraryOrientation === "list" &&
+                  index >= HORIZONTAL_GAME_LIMIT
+                }
                 handleGamePageNav={handleGamePageNav}
                 setHoveredIndex={handleGameHoverChange}
                 setSelectedIndexState={setSelectedIndexState}
                 setSelectedGameId={setSelectedGameId}
                 onAssetDownload={onAssetDownload}
                 shouldLoadAssets={
+                  libraryOrientation === "list" ||
                   activeIndex === index ||
                   (loadRankByIndex.get(index) ?? Number.MAX_SAFE_INTEGER) <=
                     loadStep

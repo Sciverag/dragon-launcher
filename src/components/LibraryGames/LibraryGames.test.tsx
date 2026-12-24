@@ -37,14 +37,16 @@ vi.mock("../LibraryCard/LibraryCard", () => ({
     index,
     handleGamePageNav,
     setHoveredIndex,
+    preloadOnly,
   }: {
     game: game;
     index: number;
     handleGamePageNav: (clickedIndex: number) => void;
     setHoveredIndex: (value: number | null) => void;
+    preloadOnly?: boolean;
   }) => (
     <li
-      className="game-card"
+      className={`game-card ${preloadOnly ? "preload-only" : ""}`}
       title={game.name}
       aria-label={game.name}
       data-index={index}
@@ -306,7 +308,7 @@ describe("LibraryGames", () => {
 
     await waitFor(() => {
       expect(screen.getByTitle("Game 15")).toBeInTheDocument();
-      expect(screen.queryByTitle("Game 16")).not.toBeInTheDocument();
+      expect(screen.getByTitle("Game 16")).toHaveClass("preload-only");
       expect(
         screen.getByRole("button", { name: "Ver todos los juegos" }),
       ).toBeInTheDocument();
