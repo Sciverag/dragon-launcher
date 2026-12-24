@@ -1,4 +1,4 @@
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { appCacheDir, join } from "@tauri-apps/api/path";
 import { exists, remove } from "@tauri-apps/plugin-fs";
 
@@ -38,4 +38,12 @@ export async function clearLocalAppCache() {
     return {
         removedDiskCache,
     };
+}
+
+export async function openLocalAppCache() {
+    if (!isTauri()) {
+        throw new Error("Abrir la cache local solo está disponible en la aplicación de escritorio.");
+    }
+
+    await invoke("open_local_app_cache");
 }

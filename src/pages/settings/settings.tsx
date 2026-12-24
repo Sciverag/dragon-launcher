@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isTauri } from "@tauri-apps/api/core";
-import { clearLocalAppCache } from "../../services/cacheMaintenanceService";
+import {
+  clearLocalAppCache,
+  openLocalAppCache,
+} from "../../services/cacheMaintenanceService";
 import { authService } from "../../services/authService";
 import { applyWindowSettings } from "../../services/windowSettingsService";
 import {
@@ -257,6 +260,19 @@ export default function Settings() {
     }
   };
 
+  const handleOpenCache = async () => {
+    try {
+      await openLocalAppCache();
+      setFeedback("Carpeta de cache abierta correctamente.");
+    } catch (error) {
+      setFeedback(
+        error instanceof Error
+          ? `No se pudo abrir la carpeta de cache: ${error.message}`
+          : "No se pudo abrir la carpeta de cache.",
+      );
+    }
+  };
+
   const handleToggleSection = (sectionId: string, buttonId: string) => {
     sections.forEach((id) => {
       const section = document.getElementById(id);
@@ -505,6 +521,17 @@ export default function Settings() {
             nueva carga de assets y progreso cacheado.
           </p>
           <div className="settings-actions-row">
+            {isTauri() ? (
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  void handleOpenCache();
+                }}
+              >
+                Abrir carpeta de cache
+              </button>
+            ) : null}
             <button
               type="button"
               className="secondary-button"

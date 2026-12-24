@@ -5,8 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import Settings from "./settings";
 import { authService } from "../../services/authService";
 import { clearLocalAppCache } from "../../services/cacheMaintenanceService";
+import { openLocalAppCache } from "../../services/cacheMaintenanceService";
 import { applyWindowSettings } from "../../services/windowSettingsService";
 import userEvent from "@testing-library/user-event";
+import { isTauri } from "@tauri-apps/api/core";
 
 vi.mock("../../services/authService", () => ({
   authService: {
@@ -17,6 +19,7 @@ vi.mock("../../services/authService", () => ({
 
 vi.mock("../../services/cacheMaintenanceService", () => ({
   clearLocalAppCache: vi.fn(),
+  openLocalAppCache: vi.fn(),
 }));
 
 vi.mock("../../services/windowSettingsService", () => ({
@@ -113,13 +116,17 @@ const mockAuthService = authService as unknown as {
   connectSteam: Mock;
 };
 const mockClearCache = clearLocalAppCache as unknown as Mock;
+const mockOpenCache = openLocalAppCache as unknown as Mock;
 const mockApplyWindowSettings = applyWindowSettings as unknown as Mock;
+const mockIsTauri = isTauri as unknown as Mock;
 
 describe("Settings page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApplyWindowSettings.mockResolvedValue(undefined);
     mockClearCache.mockResolvedValue({ removedDiskCache: true });
+    mockOpenCache.mockResolvedValue(undefined);
+    mockIsTauri.mockReturnValue(false);
     mockAuthService.disconnectSteam.mockResolvedValue(undefined);
     mockAuthService.connectSteam.mockResolvedValue(undefined);
   });
@@ -307,6 +314,57 @@ describe("Settings page", () => {
     });
 
     expect(clearCacheButton).toBeTruthy();
+  });
+
+  it("hides the open cache button outside Tauri", () => {
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /Abrir carpeta de cache/i }),
+    ).toBeNull();
+  });
+
+  it("opens the asset cache from Tauri", async () => {
+    mockIsTauri.mockReturnValue(true);
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /Abrir carpeta de cache/i }),
+    );
+
+    await waitFor(() => {
+      expect(mockOpenCache).toHaveBeenCalled();
+    });
+  });
+
+  it("displays feedback when opening the cache fails", async () => {
+    mockIsTauri.mockReturnValue(true);
+    mockOpenCache.mockRejectedValueOnce(new Error("Explorer error"));
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Settings />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /Abrir carpeta de cache/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Explorer error/i)).toBeTruthy();
+    });
   });
 
   it("displays login button when user is not authenticated", async () => {

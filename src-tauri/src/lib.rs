@@ -17,7 +17,8 @@ pub fn run() {
             get_steam_credentials,
             save_steam_credentials,
             get_steam_session,
-            clear_steam_session
+            clear_steam_session,
+            open_local_app_cache
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -37,6 +38,8 @@ mod steam;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::fs;
+use std::process::Command;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
 
@@ -161,6 +164,38 @@ async fn get_steam_assets(
         &cache_root,
     )
     .await
+}
+
+#[tauri::command]
+fn open_local_app_cache(app: tauri::AppHandle) -> Result<(), String> {
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| format!("Could not determine application cache directory: {error}"))?
+        .join("images");
+
+    fs::create_dir_all(&cache_dir)
+        .map_err(|error| format!("Could not create application asset cache directory: {error}"))?;
+
+    let mut command = if cfg!(target_os = "windows") {
+        let mut command = Command::new("explorer.exe");
+        command.arg(&cache_dir);
+        command
+    } else if cfg!(target_os = "macos") {
+        let mut command = Command::new("open");
+        command.arg(&cache_dir);
+        command
+    } else {
+        let mut command = Command::new("xdg-open");
+        command.arg(&cache_dir);
+        command
+    };
+
+    command
+        .spawn()
+        .map_err(|error| format!("Could not open application asset cache directory: {error}"))?;
+
+    Ok(())
 }
 
 #[tauri::command]

@@ -40,7 +40,6 @@ describe("gameService", () => {
     vi.clearAllMocks();
     vi.mocked(loadSteamCredentials).mockResolvedValue({
       steamApiKey: "steam-api-key",
-      steamWebApiKey: "steam-api-key",
       steamGridDbApiKey: "grid-api-key",
     });
   });
