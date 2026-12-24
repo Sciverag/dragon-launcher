@@ -23,6 +23,7 @@ interface LibraryCardProps {
   themeSyncTick: number;
   activeIndex: number;
   suppressSelection?: boolean;
+  preloadOnly?: boolean;
   handleGamePageNav: (clickedIndex: number) => void;
   setHoveredIndex: (value: number | null) => void;
   setSelectedIndexState: Dispatch<SetStateAction<number>>;
@@ -60,6 +61,7 @@ export default function LibraryCard({
   themeSyncTick,
   activeIndex,
   suppressSelection = false,
+  preloadOnly = false,
   handleGamePageNav,
   setHoveredIndex,
   setSelectedIndexState,
@@ -395,7 +397,7 @@ export default function LibraryCard({
       onClick={() => handleGamePageNav(index)}
       aria-label={game.name}
       title={game.name}
-      className={`game-card glass ${activeIndex === index && !suppressSelection ? "selected" : ""} ${!game.isLocal ? "not-installed" : ""}`}
+      className={`game-card glass ${activeIndex === index && !suppressSelection ? "selected" : ""} ${!game.isLocal ? "not-installed" : ""} ${preloadOnly ? "preload-only" : ""}`}
       style={{
         animationDelay: calculateAnimationDelay(),
       }}
