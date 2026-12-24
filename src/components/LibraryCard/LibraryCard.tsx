@@ -26,6 +26,7 @@ interface LibraryCardProps {
   setHoveredIndex: (value: number | null) => void;
   setSelectedIndexState: Dispatch<SetStateAction<number>>;
   setSelectedGameId: Dispatch<SetStateAction<string | number | null>>;
+  onAssetDownload?: TrackAssetDownload;
 }
 
 type AssetSources = {
@@ -34,6 +35,17 @@ type AssetSources = {
   background?: string;
   icon?: string;
 };
+
+export type DownloadAsset = "cover" | "background" | "logo" | "icon";
+
+type AssetDownloadTask = (
+  reportAsset: (asset: DownloadAsset) => void,
+) => Promise<void>;
+
+export type TrackAssetDownload = (
+  game: game,
+  task: AssetDownloadTask,
+) => Promise<void>;
 
 const EMPTY_COVER_DATA_URI =
   "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
@@ -50,6 +62,7 @@ export default function LibraryCard({
   setHoveredIndex,
   setSelectedIndexState,
   setSelectedGameId,
+  onAssetDownload,
 }: LibraryCardProps) {
   const [hasInitialized, setHasInitialized] = useState<boolean>(false);
   const [hasLoadedDetails, setHasLoadedDetails] = useState<boolean>(false);
@@ -84,29 +97,38 @@ export default function LibraryCard({
   }, [activeIndex]);
 
   const obtainGameCache = useCallback(
-    async (loadDetails: boolean, sources: AssetSources) => {
+    async (
+      loadDetails: boolean,
+      sources: AssetSources,
+      onAssetComplete?: (asset: DownloadAsset) => void,
+    ) => {
       async function loadImage(
-        type: string,
+        type: "covers" | "background" | "logo" | "icon",
         source: string | undefined,
         setPath: (path: string) => void,
+        reportAsset?: (asset: DownloadAsset) => void,
       ) {
-        const local = await getCachedImage(
-          game.id as number,
-          type,
-          source,
-          game.platform,
-        );
+        try {
+          const local = await getCachedImage(
+            game.id as number,
+            type,
+            source,
+            game.platform,
+          );
 
-        const data = await readFile(local);
+          const data = await readFile(local);
 
-        const blob = new Blob([data], { type: "image/webp" });
-        const url = URL.createObjectURL(blob);
-        setPath(url);
+          const blob = new Blob([data], { type: "image/webp" });
+          const url = URL.createObjectURL(blob);
+          setPath(url);
+        } finally {
+          reportAsset?.(type === "covers" ? "cover" : type);
+        }
       }
 
-      async function loadCover() {
+      async function loadCover(reportAsset?: (asset: DownloadAsset) => void) {
         try {
-          await loadImage("covers", sources.cover, setCoverPath);
+          await loadImage("covers", sources.cover, setCoverPath, reportAsset);
         } catch (error) {
           console.warn("Optional game cover is unavailable", {
             gameId: game.id,
@@ -115,9 +137,16 @@ export default function LibraryCard({
         }
       }
 
-      async function loadBackground() {
+      async function loadBackground(
+        reportAsset?: (asset: DownloadAsset) => void,
+      ) {
         try {
-          await loadImage("background", sources.background, setBackgroundPath);
+          await loadImage(
+            "background",
+            sources.background,
+            setBackgroundPath,
+            reportAsset,
+          );
         } catch (error) {
           console.warn("Optional game background is unavailable", {
             gameId: game.id,
@@ -126,9 +155,9 @@ export default function LibraryCard({
         }
       }
 
-      async function loadLogo() {
+      async function loadLogo(reportAsset?: (asset: DownloadAsset) => void) {
         try {
-          await loadImage("logo", sources.logo, setLogoPath);
+          await loadImage("logo", sources.logo, setLogoPath, reportAsset);
         } catch (error) {
           console.warn("Optional game logo is unavailable", {
             gameId: game.id,
@@ -137,9 +166,9 @@ export default function LibraryCard({
         }
       }
 
-      async function loadIcon() {
+      async function loadIcon(reportAsset?: (asset: DownloadAsset) => void) {
         try {
-          await loadImage("icon", sources.icon, setIconPath);
+          await loadImage("icon", sources.icon, setIconPath, reportAsset);
         } catch (error) {
           console.warn("Optional game icon is unavailable", {
             gameId: game.id,
@@ -148,13 +177,17 @@ export default function LibraryCard({
         }
       }
 
-      await loadCover();
+      await loadCover(onAssetComplete);
 
       if (!loadDetails) {
         return;
       }
 
-      await Promise.all([loadIcon(), loadBackground(), loadLogo()]);
+      await Promise.all([
+        loadIcon(onAssetComplete),
+        loadBackground(onAssetComplete),
+        loadLogo(onAssetComplete),
+      ]);
     },
     [game.id, game.platform],
   );
@@ -187,21 +220,31 @@ export default function LibraryCard({
           game.platform,
         );
 
-        let resolvedSources = assetSources;
+        const loadAssets = async (
+          reportAsset?: (asset: DownloadAsset) => void,
+        ) => {
+          let resolvedSources = assetSources;
 
-        if (!gameIsInCache) {
-          const assets = await getGameAssets(game.id, game.platform);
-          resolvedSources = resolveSourcesFromAssets(assets);
-          setAssetSources(resolvedSources);
-        }
+          if (!gameIsInCache) {
+            const assets = await getGameAssets(game.id, game.platform);
+            resolvedSources = resolveSourcesFromAssets(assets);
+            setAssetSources(resolvedSources);
+          }
 
-        try {
-          await obtainGameCache(loadDetails, resolvedSources);
-        } catch {
-          const assets = await getGameAssets(game.id, game.platform);
-          resolvedSources = resolveSourcesFromAssets(assets);
-          setAssetSources(resolvedSources);
-          await obtainGameCache(loadDetails, resolvedSources);
+          try {
+            await obtainGameCache(loadDetails, resolvedSources, reportAsset);
+          } catch {
+            const assets = await getGameAssets(game.id, game.platform);
+            resolvedSources = resolveSourcesFromAssets(assets);
+            setAssetSources(resolvedSources);
+            await obtainGameCache(loadDetails, resolvedSources, reportAsset);
+          }
+        };
+
+        if (!gameIsInCache && onAssetDownload) {
+          await onAssetDownload(game, loadAssets);
+        } else {
+          await loadAssets();
         }
 
         if (loadDetails) {
@@ -222,7 +265,7 @@ export default function LibraryCard({
         }
       }
     },
-    [assetSources, game.id, game.platform, obtainGameCache],
+    [assetSources, game.id, game.platform, obtainGameCache, onAssetDownload],
   );
 
   const calculateAnimationDelay = useCallback(() => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import LibraryCard from "./LibraryCard";
+import LibraryCard, { type TrackAssetDownload } from "./LibraryCard";
 import { ThemeContext } from "../../userContext";
 import type { game } from "../../types/game";
 import { existsInCache, getCachedImage } from "../../stores/cacheStore";
@@ -416,6 +416,52 @@ describe("LibraryCard", () => {
       expect.objectContaining({ gameId: 1 }),
     );
     warnSpy.mockRestore();
+  });
+
+  it("reports each asset when a cache miss is queued", async () => {
+    const completedAssets: string[] = [];
+    const onAssetDownload = vi.fn<TrackAssetDownload>();
+
+    onAssetDownload.mockImplementation(
+      async (
+        _game: game,
+        task: Parameters<TrackAssetDownload>[1],
+      ) => {
+        await task((asset) => {
+          completedAssets.push(asset);
+        });
+      },
+    );
+    vi.mocked(existsInCache).mockResolvedValue(false);
+
+    render(
+      <ThemeContext.Provider value={mockThemeContext}>
+        <ul>
+          <LibraryCard
+            game={mockGame}
+            index={0}
+            libraryOrientation="grid"
+            selectedIndex={0}
+            shouldLoadAssets={true}
+            themeSyncTick={0}
+            activeIndex={0}
+            handleGamePageNav={vi.fn()}
+            setHoveredIndex={vi.fn()}
+            setSelectedIndexState={vi.fn()}
+            setSelectedGameId={vi.fn()}
+            onAssetDownload={onAssetDownload}
+          />
+        </ul>
+      </ThemeContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(onAssetDownload).toHaveBeenCalledOnce();
+      expect(completedAssets).toEqual(
+        expect.arrayContaining(["cover", "background", "logo", "icon"]),
+      );
+    });
+    expect(completedAssets).toHaveLength(4);
   });
 
   it("keeps the card usable when optional assets fail", async () => {

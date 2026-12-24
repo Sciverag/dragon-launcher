@@ -9,19 +9,23 @@ import {
 import { useNavigate, useLocation } from "react-router-dom";
 import "./LibraryGames.css";
 import type { game } from "../../types/game";
-import LibraryCard from "../LibraryCard/LibraryCard";
+import LibraryCard, {
+  type TrackAssetDownload,
+} from "../LibraryCard/LibraryCard";
 import { ThemeContext } from "../../userContext";
 
 interface LibraryGamesProps {
   libraryOrientation: "grid" | "list";
   searchQuery: string;
   games: game[];
+  onAssetDownload?: TrackAssetDownload;
 }
 
 export default function LibraryGames({
   libraryOrientation,
   searchQuery,
   games,
+  onAssetDownload,
 }: LibraryGamesProps) {
   const location = useLocation();
   const isLibraryRoute = location.pathname === "/library";
@@ -475,6 +479,7 @@ export default function LibraryGames({
                 setHoveredIndex={setHoveredIndex}
                 setSelectedIndexState={setSelectedIndexState}
                 setSelectedGameId={setSelectedGameId}
+                onAssetDownload={onAssetDownload}
                 shouldLoadAssets={
                   activeIndex === index ||
                   (loadRankByIndex.get(index) ?? Number.MAX_SAFE_INTEGER) <=
