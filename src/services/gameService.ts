@@ -65,12 +65,9 @@ export async function getGameAssets(gameId: string | number, platform: string) {
         throw new Error("Invalid Steam app id");
     }
 
-    const { steamGridDbApiKey } = await loadSteamCredentials();
-
     const assets = await invoke<SteamAssetResponse>("get_steam_assets", {
         appId: parsedGameId,
         platform: platform.toLowerCase(),
-        steamgriddbApiKey: steamGridDbApiKey || null,
     });
 
     return Object.fromEntries(
@@ -84,7 +81,11 @@ export async function getGameAssets(gameId: string | number, platform: string) {
 }
 
 function isLocalAssetPath(value: string) {
-    return /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith("\\\\");
+    return (
+        /^[a-zA-Z]:[\\/]/.test(value) ||
+        value.startsWith("\\\\") ||
+        value.startsWith("/")
+    );
 }
 
 async function getAchievementsForSteamId(

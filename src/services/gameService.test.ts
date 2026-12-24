@@ -38,6 +38,11 @@ import { invoke } from "@tauri-apps/api/core";
 describe("gameService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(loadSteamCredentials).mockResolvedValue({
+      steamApiKey: "steam-api-key",
+      steamWebApiKey: "steam-api-key",
+      steamGridDbApiKey: "grid-api-key",
+    });
   });
 
   describe("hasValidSteamAchievements", () => {
@@ -62,7 +67,7 @@ describe("gameService", () => {
     });
   });
 
-  it("loads assets through Tauri using the optional local SteamGridDB key", async () => {
+  it("loads assets through Tauri without remote asset sources", async () => {
     const assets = { libraryCapsule: "cover.webp" };
     vi.mocked(invoke).mockResolvedValue(assets);
 
@@ -70,15 +75,10 @@ describe("gameService", () => {
     expect(invoke).toHaveBeenCalledWith("get_steam_assets", {
       appId: 570,
       platform: "steam",
-      steamgriddbApiKey: "grid-api-key",
     });
   });
 
-  it("loads local assets without requiring a SteamGridDB key", async () => {
-    vi.mocked(loadSteamCredentials).mockResolvedValueOnce({
-      steamApiKey: "",
-      steamGridDbApiKey: "",
-    });
+  it("loads local assets without loading credentials", async () => {
     vi.mocked(invoke).mockResolvedValue({
       background: "C:\\Steam\\cache\\570.webp",
     });
@@ -89,12 +89,15 @@ describe("gameService", () => {
     expect(invoke).toHaveBeenCalledWith("get_steam_assets", {
       appId: 570,
       platform: "steam",
-      steamgriddbApiKey: null,
     });
   });
 
   it("loads player achievements without sending the backend token", async () => {
     const achievements = { appId: 570, achievements: [] };
+    vi.mocked(loadSteamCredentials).mockResolvedValue({
+      steamApiKey: "steam-api-key",
+      steamGridDbApiKey: "grid-api-key",
+    });
     vi.mocked(invoke).mockResolvedValue(achievements);
 
     await expect(getSteamPlayerAchievements("570")).resolves.toEqual(
@@ -108,6 +111,10 @@ describe("gameService", () => {
   });
 
   it("deduplicates app ids before loading achievement batches", async () => {
+    vi.mocked(loadSteamCredentials).mockResolvedValue({
+      steamApiKey: "steam-api-key",
+      steamGridDbApiKey: "grid-api-key",
+    });
     vi.mocked(invoke).mockResolvedValue([]);
 
     await getSteamPlayerAchievementsBatch(["570", 570, "730"]);
