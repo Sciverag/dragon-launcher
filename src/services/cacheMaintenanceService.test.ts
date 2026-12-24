@@ -5,12 +5,15 @@ vi.mock('@tauri-apps/api/path');
 vi.mock('@tauri-apps/plugin-fs');
 
 import { clearLocalAppCache } from './cacheMaintenanceService';
+import { openLocalAppCache } from './cacheMaintenanceService';
 import { isTauri } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core';
 import { appCacheDir, join } from '@tauri-apps/api/path';
 import { exists, remove } from '@tauri-apps/plugin-fs';
 
 describe('cacheMaintenanceService', () => {
   const mockIsTauri = vi.mocked(isTauri);
+  const mockInvoke = vi.mocked(invoke);
   const mockAppCacheDir = vi.mocked(appCacheDir);
   const mockJoin = vi.mocked(join);
   const mockExists = vi.mocked(exists);
@@ -24,6 +27,7 @@ describe('cacheMaintenanceService', () => {
     mockJoin.mockResolvedValue('/home/user/.cache/dragon-launcher/images');
     mockExists.mockResolvedValue(true);
     mockRemove.mockResolvedValue(undefined);
+    mockInvoke.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -113,6 +117,25 @@ describe('cacheMaintenanceService', () => {
       await clearLocalAppCache();
 
       expect(mockJoin).toHaveBeenCalledWith(appCachePath, 'images');
+    });
+
+    describe('openLocalAppCache', () => {
+      it('opens the asset cache through Tauri', async () => {
+        mockIsTauri.mockReturnValue(true);
+
+        await openLocalAppCache();
+
+        expect(mockInvoke).toHaveBeenCalledWith('open_local_app_cache');
+      });
+
+      it('rejects when Tauri is not available', async () => {
+        mockIsTauri.mockReturnValue(false);
+
+        await expect(openLocalAppCache()).rejects.toThrow(
+          'Abrir la cache local solo está disponible',
+        );
+        expect(mockInvoke).not.toHaveBeenCalled();
+      });
     });
   });
 });
