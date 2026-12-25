@@ -29,6 +29,7 @@ interface LibraryCardProps {
   setSelectedIndexState: Dispatch<SetStateAction<number>>;
   setSelectedGameId: Dispatch<SetStateAction<string | number | null>>;
   onAssetDownload?: TrackAssetDownload;
+  onAssetSettled?: () => void;
 }
 
 type AssetSources = {
@@ -67,6 +68,7 @@ export default function LibraryCard({
   setSelectedIndexState,
   setSelectedGameId,
   onAssetDownload,
+  onAssetSettled,
 }: LibraryCardProps) {
   const [hasInitialized, setHasInitialized] = useState<boolean>(false);
   const [hasLoadedDetails, setHasLoadedDetails] = useState<boolean>(false);
@@ -127,6 +129,7 @@ export default function LibraryCard({
           setPath(url);
         } finally {
           reportAsset?.(type === "covers" ? "cover" : type);
+          onAssetSettled?.();
         }
       }
 
@@ -255,6 +258,7 @@ export default function LibraryCard({
           setHasLoadedDetails(true);
         }
       } catch (error) {
+        onAssetSettled?.();
         console.error("Error loading game assets", {
           gameId: game.id,
           platform: game.platform,
@@ -270,7 +274,14 @@ export default function LibraryCard({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [assetSources, game.id, game.platform, obtainGameCache, onAssetDownload],
+    [
+      assetSources,
+      game.id,
+      game.platform,
+      obtainGameCache,
+      onAssetDownload,
+      onAssetSettled,
+    ],
   );
 
   const calculateAnimationDelay = useCallback(() => {
@@ -284,32 +295,10 @@ export default function LibraryCard({
   }, [index, selectedIndex]);
 
   useEffect(() => {
-    const current = liRef.current;
-
-    if (!current) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          observer.disconnect();
-        }
-      },
-      {
-        rootMargin: "500px",
-      },
-    );
-
-    observer.observe(current);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!hasInitialized && (shouldLoadAssets || activeIndex === index)) {
+    if (
+      !hasInitialized &&
+      (shouldLoadAssets || activeIndex === index)
+    ) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       void obtainGameData(true);
 

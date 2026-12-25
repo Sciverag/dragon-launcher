@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { useEffect } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BrowserRouter } from "react-router-dom";
@@ -48,12 +49,48 @@ vi.mock("../../components/LibraryCard/LibraryCard", () => ({
     index,
     handleGamePageNav,
     setHoveredIndex,
+    onAssetSettled,
   }: {
     game: { name: string };
     index: number;
     handleGamePageNav: (clickedIndex: number) => void;
     setHoveredIndex: (value: number | null) => void;
+    onAssetSettled?: () => void;
   }) => (
+    <MockLibraryCard
+      game={game}
+      index={index}
+      handleGamePageNav={handleGamePageNav}
+      setHoveredIndex={setHoveredIndex}
+      onAssetSettled={onAssetSettled}
+    />
+  ),
+}));
+
+function MockLibraryCard({
+  game,
+  index,
+  handleGamePageNav,
+  setHoveredIndex,
+  onAssetSettled,
+}: {
+  game: { name: string };
+  index: number;
+  handleGamePageNav: (clickedIndex: number) => void;
+  setHoveredIndex: (value: number | null) => void;
+  onAssetSettled?: () => void;
+}) {
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      onAssetSettled?.();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [onAssetSettled]);
+
+  return (
     <li
       className="game-card"
       title={game.name}
@@ -65,8 +102,8 @@ vi.mock("../../components/LibraryCard/LibraryCard", () => ({
     >
       {game.name}
     </li>
-  ),
-}));
+  );
+}
 
 const mockGame = {
   id: 1,
@@ -162,6 +199,37 @@ describe("Library Page", () => {
       expect(
         screen.getByRole("button", { name: /menú de usuario/i }),
       ).toBeInTheDocument();
+    });
+  });
+
+  it("hides header and games until a card settles an asset", async () => {
+    const { container } = render(
+      <BrowserRouter>
+        <Library />
+      </BrowserRouter>,
+    );
+
+    expect(
+      container.querySelector(
+        ".library-container.assets-loading .library-header",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(
+        ".library-container.assets-loading .library-games",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(".library-asset-spinner"),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        container.querySelector(".library-container.assets-loading"),
+      ).not.toBeInTheDocument();
+      expect(
+        container.querySelector(".library-asset-spinner"),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -366,6 +434,9 @@ describe("Library Page", () => {
       expect(container.querySelector(".library-content")).toBeInTheDocument();
       expect(container.querySelector(".game-card")).not.toBeInTheDocument();
     });
+    expect(
+      container.querySelector(".library-container.assets-loading"),
+    ).not.toBeInTheDocument();
   });
 
   it("calls getSteamLocalLibrary on mount", async () => {
@@ -438,6 +509,9 @@ describe("Library Page", () => {
     );
 
     expect(container.querySelector(".library-games")).not.toBeInTheDocument();
+    expect(
+      container.querySelector(".library-asset-spinner"),
+    ).toBeInTheDocument();
 
     await act(async () => {
       unmount();

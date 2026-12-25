@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -23,6 +24,7 @@ interface LibraryGamesProps {
   searchQuery: string;
   games: game[];
   onAssetDownload?: TrackAssetDownload;
+  onAssetSettled?: () => void;
 }
 
 export default function LibraryGames({
@@ -30,6 +32,7 @@ export default function LibraryGames({
   searchQuery,
   games,
   onAssetDownload,
+  onAssetSettled,
 }: LibraryGamesProps) {
   const location = useLocation();
   const isLibraryRoute = location.pathname === "/library";
@@ -49,11 +52,20 @@ export default function LibraryGames({
   const [themeSyncTick, setThemeSyncTick] = useState<number>(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gamesListRef = useRef<HTMLUListElement | null>(null);
+  const hasNotifiedAssetRef = useRef(false);
   const navigate = useNavigate();
   const setOrientation = useLibraryStore((state) => state.setOrientation);
   const fromGame =
     (location.state as { fromGame?: boolean } | null)?.fromGame ?? false;
   const [cancelAnimation, setCancelAnimation] = useState(fromGame);
+  const notifyAssetSettled = useCallback(() => {
+    if (hasNotifiedAssetRef.current) {
+      return;
+    }
+
+    hasNotifiedAssetRef.current = true;
+    onAssetSettled?.();
+  }, [onAssetSettled]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -391,7 +403,10 @@ export default function LibraryGames({
   }, [loadOrder.length, searchQuery]);
 
   useEffect(() => {
-    if (filteredGames.length <= 1 || loadStep >= filteredGames.length - 1) {
+    if (
+      filteredGames.length <= 1 ||
+      loadStep >= filteredGames.length - 1
+    ) {
       return;
     }
 
@@ -409,7 +424,7 @@ export default function LibraryGames({
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [filteredGames.length, loadStep]);
+  }, [filteredGames.length, libraryOrientation, loadStep]);
 
   useEffect(() => {
     if (
@@ -628,8 +643,8 @@ export default function LibraryGames({
                 setSelectedIndexState={setSelectedIndexState}
                 setSelectedGameId={setSelectedGameId}
                 onAssetDownload={onAssetDownload}
+                onAssetSettled={notifyAssetSettled}
                 shouldLoadAssets={
-                  libraryOrientation === "list" ||
                   activeIndex === index ||
                   (loadRankByIndex.get(index) ?? Number.MAX_SAFE_INTEGER) <=
                     loadStep

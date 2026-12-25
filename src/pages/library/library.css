@@ -8,3 +8,29 @@
     filter: brightness(1) opacity(1);
     animation: up-animation-ex 1s ease-out;
 }
+
+.library-container.assets-loading .library-header,
+.library-container.assets-loading .library-games {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.library-asset-spinner {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 3rem;
+    height: 3rem;
+    border: 0.35rem solid rgba(255, 255, 255, 0.25);
+    border-top-color: white;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    animation: library-spinner-rotation 0.8s linear infinite;
+    z-index: 0;
+}
+
+@keyframes library-spinner-rotation {
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}

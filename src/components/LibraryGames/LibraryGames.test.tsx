@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { useEffect } from "react";
 import {
   act,
   fireEvent,
@@ -38,26 +39,67 @@ vi.mock("../LibraryCard/LibraryCard", () => ({
     handleGamePageNav,
     setHoveredIndex,
     preloadOnly,
+    shouldLoadAssets,
+    onAssetSettled,
   }: {
     game: game;
     index: number;
     handleGamePageNav: (clickedIndex: number) => void;
     setHoveredIndex: (value: number | null) => void;
     preloadOnly?: boolean;
+    shouldLoadAssets: boolean;
+    onAssetSettled?: () => void;
   }) => (
+    <MockLibraryCard
+      game={game}
+      index={index}
+      handleGamePageNav={handleGamePageNav}
+      setHoveredIndex={setHoveredIndex}
+      preloadOnly={preloadOnly}
+      shouldLoadAssets={shouldLoadAssets}
+      onAssetSettled={onAssetSettled}
+    />
+  ),
+}));
+
+function MockLibraryCard({
+  game,
+  index,
+  handleGamePageNav,
+  setHoveredIndex,
+  preloadOnly,
+  shouldLoadAssets,
+  onAssetSettled,
+}: {
+  game: game;
+  index: number;
+  handleGamePageNav: (clickedIndex: number) => void;
+  setHoveredIndex: (value: number | null) => void;
+  preloadOnly?: boolean;
+  shouldLoadAssets: boolean;
+  onAssetSettled?: () => void;
+}) {
+  useEffect(() => {
+    if (shouldLoadAssets) {
+      onAssetSettled?.();
+    }
+  }, [onAssetSettled, shouldLoadAssets]);
+
+  return (
     <li
       className={`game-card ${preloadOnly ? "preload-only" : ""}`}
       title={game.name}
       aria-label={game.name}
       data-index={index}
+      data-load-assets={shouldLoadAssets}
       onClick={() => handleGamePageNav(index)}
       onMouseEnter={() => setHoveredIndex(index)}
       onMouseLeave={() => setHoveredIndex(null)}
     >
       {game.name}
     </li>
-  ),
-}));
+  );
+}
 
 const mockThemeContext = {
   setBackground: vi.fn(),
@@ -166,6 +208,27 @@ describe("LibraryGames", () => {
       expect(screen.getByTitle("Game One")).toBeInTheDocument();
       expect(screen.getByTitle("Game Two")).toBeInTheDocument();
       expect(screen.getByTitle("Game Three")).toBeInTheDocument();
+    });
+  });
+
+  it("forwards the first settled asset notification from a card", async () => {
+    const onAssetSettled = vi.fn();
+
+    render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="grid"
+            searchQuery=""
+            games={mockGames}
+            onAssetSettled={onAssetSettled}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    await waitFor(() => {
+      expect(onAssetSettled).toHaveBeenCalledOnce();
     });
   });
 
@@ -313,6 +376,40 @@ describe("LibraryGames", () => {
         screen.getByRole("button", { name: "Ver todos los juegos" }),
       ).toBeInTheDocument();
     });
+
+  });
+
+  it("loads all horizontal cards progressively", async () => {
+    render(
+      <BrowserRouter>
+        <ThemeContext.Provider value={mockThemeContext}>
+          <LibraryGames
+            libraryOrientation="list"
+            searchQuery=""
+            games={manyMockGames}
+          />
+        </ThemeContext.Provider>
+      </BrowserRouter>,
+    );
+
+    expect(screen.getByTitle("Game 1")).toHaveAttribute(
+      "data-load-assets",
+      "true",
+    );
+    expect(screen.getByTitle("Game 16")).toHaveAttribute(
+      "data-load-assets",
+      "false",
+    );
+
+    await waitFor(
+      () => {
+        expect(screen.getByTitle("Game 16")).toHaveAttribute(
+          "data-load-assets",
+          "true",
+        );
+      },
+      { timeout: 3000 },
+    );
   });
 
   it("changes to grid when the horizontal action card is clicked", async () => {

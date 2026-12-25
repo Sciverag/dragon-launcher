@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LibraryCard, { type TrackAssetDownload } from "./LibraryCard";
 import { ThemeContext } from "../../userContext";
@@ -273,6 +278,35 @@ describe("LibraryCard", () => {
       const img = container.querySelector(".game-cover");
       expect(img).toBeInTheDocument();
       expect(img).toHaveAttribute("alt", "Test Game");
+    });
+  });
+
+  it("notifies when an asset finishes resolving", async () => {
+    const onAssetSettled = vi.fn();
+
+    render(
+      <ThemeContext.Provider value={mockThemeContext}>
+        <ul>
+          <LibraryCard
+            game={mockGame}
+            index={0}
+            libraryOrientation="grid"
+            selectedIndex={0}
+            shouldLoadAssets={true}
+            themeSyncTick={0}
+            activeIndex={0}
+            handleGamePageNav={vi.fn()}
+            setHoveredIndex={vi.fn()}
+            setSelectedIndexState={vi.fn()}
+            setSelectedGameId={vi.fn()}
+            onAssetSettled={onAssetSettled}
+          />
+        </ul>
+      </ThemeContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(onAssetSettled).toHaveBeenCalled();
     });
   });
 

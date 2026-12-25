@@ -59,8 +59,12 @@ function Library() {
     (currentSteamId !== null && games.length === 0);
   const [loading, setLoading] = useState<boolean>(shouldReloadLibrary);
   const [showRipples, setShowRipples] = useState(false);
+  const [hasSettledAsset, setHasSettledAsset] = useState(false);
   const [downloadProgress, setDownloadProgress] =
     useState<DownloadProgress | null>(null);
+  const handleAssetSettled = useCallback(() => {
+    setHasSettledAsset(true);
+  }, []);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -171,6 +175,12 @@ function Library() {
   }, [isLibraryRoute]);
 
   useEffect(() => {
+    if (shouldReloadLibrary) {
+      setHasSettledAsset(false);
+    }
+  }, [shouldReloadLibrary]);
+
+  useEffect(() => {
     if (!shouldReloadLibrary) {
       setLoading(false);
       return;
@@ -212,8 +222,15 @@ function Library() {
     };
   }, [setGames, shouldReloadLibrary, currentSteamId]);
 
+  const hasFinishedLoadingEmptyLibrary =
+    !loading && hasLoadedGames && games.length === 0;
+  const assetsAreLoading = !hasFinishedLoadingEmptyLibrary && !hasSettledAsset;
+
   return (
-    <div className="library-container" ref={containerRef}>
+    <div
+      className={`library-container ${assetsAreLoading ? "assets-loading" : ""}`}
+      ref={containerRef}
+    >
       <LibraryHeader onSearch={handleSearch} />
       <main className="library-shell">
         <div className={`library-content ${orientation}`}>
@@ -223,6 +240,7 @@ function Library() {
               searchQuery={searchQuery}
               games={games}
               onAssetDownload={trackAssetDownload}
+              onAssetSettled={handleAssetSettled}
             />
           )}
 
@@ -234,6 +252,13 @@ function Library() {
           </div>
         </div>
       </main>
+      {assetsAreLoading ? (
+        <div
+          className="library-asset-spinner"
+          role="status"
+          aria-label="Cargando biblioteca"
+        />
+      ) : null}
       {downloadProgress ? (
         <DownloadDialog
           totalGames={downloadProgress.totalGames}
